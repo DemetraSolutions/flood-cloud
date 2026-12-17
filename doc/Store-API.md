@@ -361,6 +361,7 @@ I gruppi di attributi sono **di sola lettura** per il negozio: li scrivono solo 
       "favorite": false, "generic": false, "toCheck": false, "noDiscount": false,
       "brandId": null, "categoryIds": ["665f…"], "attributeIds": [], "position": null, "productionValue": null,
       "availability": { "pos": true, "warehouse": true },
+      "tracking": "none",
       "integrations": { "floodOrders": false, "yellgo": false, "leggimenu": false },
       "validFrom": null, "validTo": null,
       "loadUnit": "pz", "unloadUnit": "pz", "conversionRatio": 1,
@@ -385,6 +386,9 @@ I gruppi di attributi sono **di sola lettura** per il negozio: li scrivono solo 
   "page": { "limit": 1, "next": "eyJ2ZXIiOjEs…" }
 }
 ```
+
+`tracking` (dal passo LT1) è `none`, `lot`, `lotExpiry` o `serial`: come il prodotto è tracciato per lotti, scadenze o matricole (`none` se non lo è). Il negozio lo legge soltanto: non lo scrive (il corpo di scrittura della chiave di negozio non lo accetta) e `barcodes` non contiene mai i barcode dei lotti.
+
 `stock` ha come chiavi l'id del **proprio** punto vendita e, sotto, gli id dei depositi. I campi `requiredModifierIds`, `modifierIds`, `excludedModifierIds` e `modifierCategoryIds` ci sono se il gruppo ha le varianti.
 
 **Esempio — una categoria** (`GET /v1/store-context/catalog/categories`):
@@ -472,6 +476,44 @@ L'operatore è **dichiarato dal negozio, non autenticato dal cloud**: il cloud n
 
 L'aggiornamento con `updatedSince` **non** segnala: una voce che esce dal perimetro del punto vendita (per esempio il suo punto vendita è tolto dalla disponibilità) e una **categoria eliminata**. Non compaiono più né in elenco né come cestinate. Per toglierle dalla propria copia serve la **rilettura completa periodica** (ricostruire l'elenco e scartare gli id non più presenti).
 
+
+#### Lotti, matricole e scansione (passo LT6) — `…/catalog/products/{productId}/lots`, `…/serials`, `…/catalog/scan`
+
+Tre letture per le casse dei gruppi che tracciano lotti, scadenze e matricole (D-42). Sono **solo letture**: i carichi di prodotti tracciati si fanno dal backoffice (§4.15). Valgono per il **proprio** punto vendita (quello della chiave: mai un parametro) e **non mostrano mai** giacenze o matricole di altri punti vendita. Richiedono le funzioni `warehouse` **e** `stockTracking` del gruppo (altrimenti `403 FEATURE_DISABLED`, controllato **prima** della validazione della query), contano solo nel limite generale della chiave (§5) e non aprono nulla di ciò che il backoffice espone con i permessi di un utente. Il prodotto segue la stessa visibilità del dettaglio del catalogo (§4.9): un prodotto che non esiste, è di un altro gruppo o non è per il proprio punto vendita è `404`.
+
+| Chiamata | Query | Risposta |
+|---|---|---|
+| `GET /v1/store-context/catalog/products/{productId}/lots` | `includeEmpty` (`true`/`false`, predefinito `false`) | `200` `{ "data": [lotto…], "unassigned": [slot…] }` |
+| `GET /v1/store-context/catalog/products/{productId}/serials` | `number` (matricola esatta, 1–64 caratteri, normalizzata NFC) | `200` `{ "data": [matricola…] }` |
+| `GET /v1/store-context/catalog/scan` | `code` (obbligatorio, 1–256 caratteri) | `200` `{ "data": <esito della scansione> }` |
+
+**Lotti.** Solo per un prodotto con `tracking` `lot` o `lotExpiry` (altrimenti `422` `VALIDATION_ERROR` con `details: [{ "field": "productId", "issue": "notLotTracked" }]`). Ordine di consumo: per `lotExpiry` scadenza crescente (i lotti senza scadenza in fondo), per `lot` ingresso più vecchio per primo. Senza `includeEmpty=true` si elencano solo i lotti con giacenza diversa da zero in almeno un deposito del punto vendita. Con `includeEmpty=true` si elencano anche i lotti che hanno giacenza solo in altri punti vendita (di essi si vedono codice e scadenza, mai le quantità).
+```
+GET /v1/store-context/catalog/products/665f…/lots
+200 { "data": [
+  { "id": "665f…", "code": "OLD", "expiry": "2020-01-01", "expired": true, "barcode": null,
+    "stock": [ { "storageId": "665f…", "quantity": 3 } ] },
+  { "id": "665f…", "code": "A-1", "expiry": "2099-01-01", "expired": false, "barcode": "LTLATER",
+    "stock": [ { "storageId": "665f…", "quantity": 5 }, { "storageId": "665f…", "quantity": 1 } ] } ],
+  "unassigned": [ { "storageId": "665f…", "quantity": 2 } ] }
+```
+`expiry` è `YYYY-MM-DD` o `null`; `expired` è `true` se la scadenza è **prima di oggi** (il giorno di `Europe/Rome`, come i report dei lotti del backoffice) e dice solo come stanno le cose: **il cloud non rifiuta mai una vendita per un lotto scaduto**, decide la cassa. `barcode` è il codice a barre del lotto (etichetta) o `null`. `stock` elenca i depositi **del proprio punto vendita** che hanno giacenza nel lotto (in unità di carico, può essere negativa dove la giacenza è scesa sotto ciò che i lotti contengono), vuoto per un lotto elencato con `includeEmpty`. `unassigned` è la parte di giacenza di ogni deposito che non appartiene ad alcun lotto (totale meno lotti), solo dove è diversa da zero. Come per il backoffice, `unassigned` è **fratello** di `data`, non un lotto.
+
+**Matricole in giacenza.** Solo per un prodotto con `tracking` `serial` (altrimenti `422` con `{ "field": "productId", "issue": "notSerialTracked" }`). Le matricole presenti nei depositi del proprio punto vendita, ordinate per numero, al più 300 (il massimo di un prodotto); `number` tiene quella uguale (maiuscole e minuscole distinte).
+```
+200 { "data": [ { "number": "SN-001", "storageId": "665f…", "insertDate": "2026-01-02T00:00:00.000Z" } ] }
+```
+`insertDate` è l'istante di ingresso nel deposito (ISO 8601), `null` se non noto.
+
+**Scansione.** Risolve ciò che legge lo scanner con la **stessa risoluzione del backoffice** (`GET /v1/groups/{groupId}/products/scan`, `doc/API.md`: stesso lettore GS1, stessi campi e stessi codici d'errore `422` `code` / `gs1Malformed`, `gs1Unsupported`, `gs1Duplicate`, `gs1Length`, `gs1Charset`, `gs1CheckDigit`, `gs1Date`, con l'AI in `meta`). Il prodotto è cercato tra quelli del proprio catalogo (§4.9); un codice di nessun prodotto, o di un prodotto che il punto vendita non raggiunge, è un esito normale `product: null`, mai `404`. Il nome del prodotto è nella prima lingua del gruppo. `serialInStock` (`{ "placeId", "storageId" }` oppure `null`) c'è solo per un prodotto con matricole e **solo se la matricola è in giacenza nel proprio punto vendita** (`placeId` è sempre il proprio); una matricola di un altro punto vendita dà `null`, come una non in giacenza. Il negozio non ha una matrice di permessi: il permesso di lettura del magazzino che il backoffice chiede a un utente è qui la funzione `warehouse` del gruppo, la stessa che apre `GET …/warehouse/stock` (§4.15). Il codice di un lotto GS1 si cerca tra i lotti del prodotto senza distinguere maiuscole e minuscole; per un lotto sconosciuto c'è `lotUnknown: true` e la cassa lo invia comunque nella riga di vendita con il solo `code` (il cloud lo mette nella giacenza senza lotto con l'anomalia `lotUnknown`).
+```
+GET /v1/store-context/catalog/scan?code=(01)09501101530003(10)A-1(21)SN-001
+200 { "data": { "kind": "gs1", "product": { "id": "665f…", "code": "P-1", "name": "Prodotto", "tracking": "serial" }, "ambiguous": false,
+  "gs1": { "gtin": "09501101530003", "lot": "A-1", "serial": "SN-001" },
+  "lotIgnored": true, "serial": "SN-001", "serialInStock": { "placeId": "665f…", "storageId": "665f…" } } }
+```
+
+**Il catalogo (§4.9).** Il prodotto letto dal negozio porta già `tracking` (`none`, `lot`, `lotExpiry`, `serial`) e **non** porta mai i codici a barre dei lotti in `barcodes` (si leggono con `lots`, nel campo `barcode` di ogni lotto, e si riconoscono con la scansione: il lotto compare in `lot`).
 
 ### 4.10 Contatti, gruppi di contatti e carte fedeltà avanzate — `/v1/store-context/contacts`, `…/contact-groups`, `…/fidelity-cards`
 
@@ -702,6 +744,15 @@ Nella risposta (e in ogni ripetizione della stessa vendita) `invoice` dice dove 
 - `index` è la **posizione stabile** della riga (le righe di una vendita non cambiano mai): è ciò che il reso usa. `returned` è la quantità già resa (da resi fatti dal nuovo sistema).
 - Del cliente c'è **solo l'id** del contatto: per i dati si legge il contatto (§4.10). Le anomalie e il ricalcolo si vedono nel backoffice, qui solo il numero.
 - Le ricerche per `receiptNumber`/`reportNumber` trovano la vendita da rendere o annullare (aggiungere `serialNumber` quando i numeri si ripetono tra più stampanti); `contactId` dà gli ultimi acquisti del cliente. Vale solo il proprio punto vendita, preventivi compresi.
+
+**Lotti e matricole nelle righe (passo LT3).** In un gruppo con `stockTracking` ogni riga di una vendita (e di un reso in scontrino, `qt` negativa) può portare due campi nuovi; in un gruppo senza il tracciamento, o per un prodotto non tracciato, si **scartano senza errore** e la vendita va come prima:
+- `lot`: `{ "id": "665f…" | null, "code": "L-2026-01" | null, "expiry": "2027-01-31" | null }`. La giacenza si scarica dal lotto indicato: vale prima `id`, poi `code` (maiuscole e minuscole indifferenti), poi il lotto del barcode letto (per i prodotti a lotti, il barcode di un lotto lo indica da solo), infine l'assegnazione automatica per scadenza (FEFO) o per ingresso (FIFO). Una riga di reso (`qt` negativa) rimette la merce nello stesso lotto. **Una vendita non è mai rifiutata per un lotto**: un lotto sconosciuto (o di un altro gruppo) manda la quantità alla giacenza senza lotto con l'anomalia `lotUnknown` (`lotMissing` se il lotto del barcode non esiste più); uno scarico che porta un lotto sotto zero lo permette con `lotOverdrawn`. Per i prodotti a lotti il lotto con scadenza (`lotExpiry`) o senza (`lot`) è salvato nella riga; la vendita di un lotto scaduto la decide il POS.
+- `serials`: elenco di matricole (testi di 1–64 caratteri, al più 300, senza ripetizioni, unicode normalizzato). Per un prodotto **con matricole** una riga venduta (`qt` > 0) **deve** portare tante matricole quante le unità vendute: altrimenti la vendita è **rifiutata** con `422` su `products.N.serials` e `issue` `serialsRequired` (mancano) o `serialQuantity` (numero diverso dalla quantità, nell'unità di giacenza; dopo la conversione con il rapporto del prodotto). È l'**unico** rifiuto di una vendita per lotti e matricole; non vale per le righe dei componenti di un menu né per i resi. Una matricola che non è in giacenza, ripetuta o oltre il limite del prodotto non rifiuta nulla: anomalie `serialNotInStock`, `serialDuplicate`, `serialLimitReached`.
+Nelle letture (`GET …/sales`, creazione, ricerche) ogni riga ha `lot` (`{ id, code, expiry }` o `null`) e `serials` (elenco, vuoto se non ce ne sono). Per scegliere il lotto della riga la cassa legge `…/catalog/products/{productId}/lots` e `…/catalog/scan` (§4.9, passo LT6): un lotto scaduto o sconosciuto non fa mai rifiutare la vendita. Nelle letture il reso ha `refunds[].products[].serials`.
+
+Limiti LT3: al massimo 300 matricole per prodotto in una vendita (il resto si scarta con l'anomalia `serialsExcess`, una matricola ripetuta con `serialDuplicate`) e 3000 in tutta la vendita (`422` `products` `tooManySerials`). La riga salva `lot.resolvedId`, il lotto risolto alla vendita. Il reso conta le matricole in unita' di carico. `creditLines[].serials` (facoltativo) sceglie le matricole di una nota di credito parziale (`422` `creditLines.N.serials`: `serialsNotInLine`, `serialQuantity`); quelle gia' restituite da note precedenti sono escluse.
+
+**Reso con matricole.** Nel corpo di `POST …/sales/{saleId}/refunds` ogni elemento di `products` può portare `serials`. Sono **obbligatorie** quando la riga ha ancora più matricole della quantità resa (`422` `products.N.serials` `serialsRequired`); devono essere tra quelle ancora sulla riga (`serialsNotInLine`: non della riga, già rese o ripetute) e in numero uguale alla quantità resa (`serialQuantity`). Se la riga ne ha ancora esattamente quante la quantità resa, si possono omettere: il reso le prende tutte. Le matricole rese tornano in giacenza e si conservano nel reso (`refunds[].products[].serials`); un reso senza matricole non ne restituisce. L'**annullo** non cambia: rimette in giacenza esattamente ciò che la vendita e i resi hanno mosso, lotti e matricole compresi.
 
 #### Rettifica — `PATCH …/sales/{saleId}`
 
@@ -1007,6 +1058,12 @@ Le tre scritture richiedono `Idempotency-Key` (UUID) e `X-Operator-Id`: l'operat
 **Trasferimento.** `POST .../transfers` con `{ "date"?, "from": { "storageId" }, "to": { "storageId" }, "note"?, "lines": [ { "productId", "quantity" } ] }`: i due depositi devono essere **diversi e del proprio punto vendita** (`422` `to.storageId`/`incorrect`). Risposta `{ operation, movements: [scarico, carico], unchanged }`.
 
 **Registro e autore.** Ogni movimento è scritto con l'operatore come utente e `storeKeyId` della chiave; il registro delle attività riceve `warehouseMovement.created` con attore `store` e `operatorId` nei metadati. `author` porta **solo gli id** (`userId`, `storeKeyId`): il nome dell'utente non è mai esposto al negozio.
+
+**Lotti e matricole (passo LT2).** Le route del negozio **non accettano** i campi `lots`, `newLot` e `serials` (chiavi sconosciute `422`): il negozio muove solo i totali e il server assegna i lotti da solo. Per i prodotti tracciati (gruppo con `stockTracking`):
+- il **carico** di un prodotto a lotti è rifiutato: `422` `lines.N.lots` `lotRequired` (il lotto si indica dal backoffice); un prodotto con matricole non si carica né si scarica dal negozio: `422` `lines.N.serials` `serialsRequired`;
+- lo **scarico** di un prodotto a lotti riesce e consuma i lotti per scadenza crescente (`lotExpiry`) o per ingresso più vecchio (`lot`); ciò che i lotti non coprono va alla giacenza senza lotto, che può diventare negativa;
+- la **rettifica** di un prodotto con matricole è `422` `lines.N.serials` `serialsRequired` (il negozio non invia matricole: si corregge dal backoffice); la rettifica degli altri prodotti tracciati e il **trasferimento** seguono le stesse regole automatiche (la rettifica corregge il totale; il trasferimento sposta lotti e parte non assegnata dal deposito di partenza a quello di arrivo, in ordine di scadenza); un prodotto con matricole in un trasferimento è `422` `serialsRequired`.
+La giacenza (`GET …/stock`) resta quella del totale per deposito; le quantità per lotto e le matricole del proprio punto vendita si leggono dalle route del catalogo (§4.9, «Lotti, matricole e scansione», passo LT6). Le righe dei movimenti letti dal negozio restano `product`, `barcode`, `quantity` e `value`: lotto e matricole non vi compaiono.
 
 **Non disponibile al negozio:** annullamento di un movimento, produzione, inventari, azzeramento dei depositi, costi, fornitori, proposte di riordino e caricamento da fattura passiva (route del backoffice: `403` con la chiave di negozio).
 
@@ -1897,7 +1954,10 @@ Queste operazioni **non** sono e non saranno aperte alla chiave di negozio: risp
 | 2026-12-14 | Avviso in tempo reale (§4.18), passo OP2: `GET /v1/store-context/events/stream` (SSE, senza dati), motivi di chiusura, regole di riconnessione, schema in Dart e prove di accettazione. |
 | 2026-12-14 | Ordini delle API pubbliche (§4.16), passo OP3: `PUT …/integration-orders/{orderId}/status`, filtri `origin=public` e `open=true`, campi `origin`, `type`, `status`, `version`, `seats`, `addressDetails`, `lines`, importi in centesimi, `priceMismatch` ed `eta`. Su questi ordini `PUT` e `receipt` rispondono `409`, `DELETE` li annulla. Eventi `order.created` e `order.canceled` attivi (§4.18). |
 | 2026-12-14 | Prenotazioni delle API pubbliche (§4.17), passo OP4: campi `cloudId` e `version` nel `PUT`, campi `origin`, `version` e `canceledBy` in lettura, `DELETE` che annulla senza eliminare. Eventi `tableReservation.created`, `.updated` e `.canceled` attivi (§4.18). |
+| 2026-12-16 | Magazzino (§4.15), passo LT2: giacenza per lotto e matricola. Le route del negozio non accettano `lots`, `newLot` e `serials`; per i prodotti tracciati il carico a lotti e ogni movimento di prodotti con matricole sono `422` (`lotRequired`, `serialsRequired`), lo scarico consuma i lotti per scadenza; le righe dei movimenti del negozio non cambiano. |
+| 2026-12-16 | Magazzino e vendite (§4.11, §4.15), passo LT3: le righe di vendita portano `lot` e `serials` (anche in lettura), il reso porta `serials` per riga; unico rifiuto `422` `products.N.serials` (`serialsRequired`, `serialQuantity`, `serialsNotInLine`); anomalie `lotUnknown`, `lotMissing`, `lotOverdrawn`; `lot` e `serials` si scartano per prodotti non tracciati e gruppi senza `stockTracking`. Nelle righe dei reso, `products[].serials` (sempre presente nelle letture). |
 | 2026-12-16 | QR dei tavoli (§4.19), passo PG2: `GET /v1/store-context/table-qr` (modalità `off`, `static` con gli URL calcolati dal server, `dynamic` con `kid`, `secret` e `baseUrl`) e `POST …/table-qr/key`; regola di generazione del codice (HMAC-SHA256 a 16 byte, `base64url(0x01 ‖ kid ‖ tag)`), `billId` canonico del conto (§4.12), vettori di prova, obblighi di conservazione del segreto, eventi `tableQrKey.rotated` e `tableQr.tableRegenerated` (§4.18). |
 | 2026-12-17 | Stato dei tavoli (§4.12), passo PG3: il conto salvato con `PUT` è leggibile dagli integratori di piattaforma (totale, righe, pagamenti, conto diviso); nessuna modifica alle chiamate; `floodCloud.rev` è interna. Elenco di ciò che il negozio deve mandare perché il conto sia leggibile. |
+| 2026-12-17 | Catalogo (§4.9), passo LT6: tre letture per i gruppi con `warehouse` e `stockTracking` — `GET /v1/store-context/catalog/products/{productId}/lots` (lotti in ordine di consumo con scadenza, `expired`, barcode e giacenza per deposito del proprio punto vendita, più `unassigned`), `…/serials` (matricole in giacenza del proprio punto vendita) e `GET /v1/store-context/catalog/scan?code=` (stessa risoluzione GS1 del backoffice; `serialInStock` solo per il proprio punto vendita). Nessuna chiamata esistente cambia. |
 | 2026-12-17 | Pagamenti dei tavoli (§4.20), passo PG5: `GET` e `PUT /v1/store-context/table-payments/capability` (capacità `tablePayments`, legata alla chiave, azzerata a ogni attivazione, ritirarla rilascia le trattenute vive), `GET /v1/store-context/table-payments?pending=true` (trattenute vive e confermati senza esito, a pagine di 100 con cursore), `GET …/table-payments/{id}` e `PUT …/{id}/outcome` (`applied` o `rejected` con `reason` `billClosed`, `billSplit`, `linesChanged`, `notApplicable`; `409` `outcomeAlreadySet` e `notConfirmed`). Gli eventi `tablePayment.held`, `confirmed` e `released` (§4.18) portano in `current` il pagamento. Regole del contratto per il negozio (`cloudPaymentId`, riga `000-tip`, prima lo stato del tavolo poi l'esito, mai un rifiuto per «tavolo occupato»); limite proprio di 120 scritture al minuto per chiave. Libreria Dart: passo PG6. |
 | 2026-12-17 | Libreria Dart `flood_store_sdk` 0.11.0 (passo PG6): QR dei tavoli (§4.19) e pagamenti dei tavoli (§4.20). `client.tableQr` con `StoreTableQrKey` (codice e URL del QR variabile calcolati offline con la regola del §4.19, rifiuto di `tableId` non canonici, sottotavoli e `billId` non canonici, segreto solo in memoria); `client.tablePayments` (capacità, lettura, pendenti, esito) e gli eventi `tablePayment.*` con `tablePayment` e `tryTablePayment`. Nessuna modifica alle chiamate. |
