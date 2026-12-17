@@ -820,6 +820,17 @@ Revisione del `security_expert` del 2026-12-12.
 - **Costo.** Conteggi con `maxTimeMS` (`503` alla scadenza) e tetto di 100000 per prodotti e contatti, rate limit comune `home:user` (§7), nessuna cache: un permesso tolto o un gruppo sospeso ha effetto alla richiesta successiva.
 - **Pagina.** I nomi sono sempre testo interpolato; i collegamenti sono percorsi interni costruiti dagli id del server; un riquadro senza permesso non fa richieste.
 
+## 11-quindecies. API dei partner e pagamento al tavolo (passo PG, D-41)
+Revisione finale del `security_expert` del 2026-12-17 (decisioni in `doc/Tasks.md` §9-quattuorvicies; contratto in `doc/Public-API.md`, dettagli in `doc/API.md` e `doc/Technical-Guide.md` §21).
+- **Rischi ridotti nel passo PG7** (decisione dell'utente del 2026-12-17, §9-quattuorvicies.3-novies):
+  - **Chiave della cassa.** Il server di punto vendita riceve solo la chiave derivata dei QR variabili (`K_dyn`); la chiave del punto vendita, con cui si calcolano QR fissi, `billRef` e `lineId`, non lascia il cloud. Resta: chi ruba la chiave di negozio può generare QR variabili validi del proprio punto vendita fino alla rotazione della chiave dei QR (servono comunque a un integratore autorizzato).
+  - **Riuso delle prove DPoP.** Sulle tre scritture (prenotazione, conferma, annullo) la prova vale una sola volta per integratore (`401 INVALID_DPOP_PROOF`, evento `dpopProof.replayed`); ogni route non `GET` della superficie dichiara al montaggio `singleUseProof` o `readOnly`. Resta: sulle letture una richiesta intercettata si può ripetere entro la finestra di `iat` (60 s), senza effetti.
+- **Rischi residui accettati:**
+  1. **Margine allo spegnimento dell'API partner.** L'interruttore del gruppo vive nel database common e le trattenute nel database del gruppo, che può stare su un altro cluster: nessuna transazione li unisce. L'interruttore è riletto dentro la transazione di prenotazione e conferma, quindi resta solo l'istante tra quella lettura e il commit; il rilascio delle trattenute che segue (finestra di 20 minuti) lo copre.
+  2. **Incasso non confermabile.** Se il gruppo revoca il consenso, il punto vendita viene disattivato o la chiave di negozio cambia dopo che l'integratore ha incassato, la conferma è rifiutata e l'integratore rimborsa il cliente: la revoca deve valere subito.
+  3. **Conferma tardiva.** Una trattenuta già scaduta prima del ritiro dei pagamenti da parte del negozio può ancora essere confermata nel margine previsto; le trattenute attive al ritiro o alla fine della chiave vengono rilasciate e la loro conferma è rifiutata.
+  4. **Rotazione della chiave dei QR.** `bill.ref` e `lineId` sono calcolati con la chiave dei QR, quindi cambiano alla sua rotazione: l'integratore rilegge il conto (documentato in `doc/Public-API.md`).
+
 ## 12. Decisioni aperte
 1. ~~Refresh token del backoffice in cookie `HttpOnly` o nel body.~~ Decisa il 2026-11-02 (D-12): body, conservato in `sessionStorage` (§4).
 2. ~~Credenziale dell'app del server di punto vendita verso `/v1`.~~ Decisa il 2026-11-13 (D-24, passo 7C): chiave di negozio per punto vendita, attivata con un codice monouso (§5). La API key di gruppo del legacy non si usa e non si migra.
