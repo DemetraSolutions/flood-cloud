@@ -94,7 +94,7 @@ const notFound = (reply: Awaited<ReturnType<typeof bill>>) => assert.deepEqual([
 const online = () => common().collection('storeChannels').updateOne({ _id: own() }, { $set: { groupId: g().groupId, seenAt: new Date(world.office.clock.now()) } }, { upsert: true });
 
 const BILL_KEYS = ['ref', 'currency', 'lines', 'totalCents', 'linesTotalCents', 'adjustmentCents', 'paidCents', 'heldCents', 'remainingCents', 'linesAvailable', 'acceptingPayments', 'reason', 'savedAt'];
-const LINE_KEYS = ['lineId', 'kind', 'name', 'quantity', 'unitPriceCents', 'discountPercent', 'totalCents', 'selectable', 'children'];
+const LINE_KEYS = ['lineId', 'kind', 'name', 'quantity', 'unitPriceCents', 'discountPercent', 'totalCents', 'paidQuantity', 'heldQuantity', 'selectable', 'children'];
 
 before(async () => {
   ctx = await openTestDatabases();

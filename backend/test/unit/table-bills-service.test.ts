@@ -14,7 +14,7 @@ const target = (over: Partial<TableTarget> = {}): TableTarget =>
 const stored = (cloud: Document | undefined, extra: Document = {}): Document => ({ companyId, finalTotalCheckout: 10, products: [{ timestampId: 'a', qt: 1, price: { taxed: 10, discount: 0 } }], payments: [], ...(cloud === undefined ? {} : { floodCloud: cloud }), ...extra });
 const cloud = (extra: Document = {}) => ({ key: tableStateKey(placeId, 't1'), billId: 'b1', rev: 3, savedAt: 1000, ...extra });
 const service = (documents: Document[], over: Partial<TableBillsServiceDeps> = {}, tgt = target()) =>
-  createTableBillsService({ resolver: { resolveTarget: async () => tgt }, reader: { read: async () => documents }, currency: async () => 'EUR', online: async () => true, ...over });
+  createTableBillsService({ resolver: { resolveTarget: async () => tgt }, reader: { read: async () => documents }, currency: async () => 'EUR', store: async () => ({ online: true, acceptsTablePayments: false }), ...over });
 const principal = {} as never;
 
 describe('the service of the bills of the tables', () => {
@@ -32,12 +32,22 @@ describe('the service of the bills of the tables', () => {
     }
   });
 
-  it('judges the capability with the function it is given, the presence of the store, and the currency of the company', async () => {
+  it('judges the capability and the presence with what the store reports, and the currency of the company', async () => {
     const asked: string[] = [];
-    const accepting = await service([stored(cloud())], { storeAccepts: () => true, online: async (_a, p) => (asked.push(p.toHexString()), true), currency: async (_h, _a, id) => (asked.push(id.toHexString()), 'USD') }).read(principal, 'code');
+    const accepting = await service([stored(cloud())], { store: async (_a, p) => (asked.push(p.toHexString()), { online: true, acceptsTablePayments: true }), currency: async (_h, _a, id) => (asked.push(id.toHexString()), 'USD') }).read(principal, 'code');
     assert.deepEqual([accepting.view.bill!.acceptingPayments, accepting.view.bill!.reason, accepting.view.bill!.currency, asked], [true, null, 'USD', [companyId.toHexString(), placeId.toHexString()]]);
-    const offline = await service([stored(cloud())], { storeAccepts: () => true, online: async () => false }).read(principal, 'code');
+    const offline = await service([stored(cloud())], { store: async () => ({ online: false, acceptsTablePayments: true }) }).read(principal, 'code');
     assert.equal(offline.view.bill!.reason, 'placeOffline');
+    assert.equal((await service([stored(cloud())]).read(principal, 'code')).view.bill!.reason, 'notAccepting');
+  });
+
+  it('reads the payments of the cloud from the ledger when it is given, and sees none without it', async () => {
+    const accepting = { store: async () => ({ online: true, acceptsTablePayments: true }) };
+    const seen: string[] = [];
+    const ledger = { cloudPaymentIds: new Set<string>(), paidCents: 400, heldCents: 300, quantities: new Map() };
+    const { view } = await service([stored(cloud())], { ...accepting, ledger: async (_t, billId) => (seen.push(billId), ledger) }).read(principal, 'code');
+    assert.deepEqual([view.bill!.paidCents, view.bill!.heldCents, view.bill!.remainingCents, seen], [400, 300, 300, ['b1']]);
+    assert.equal((await service([stored(cloud())], accepting).read(principal, 'code')).view.bill!.paidCents, 0);
   });
 
   it('uses the euro when the company is unknown, has no currency or a code that is not three capital letters', async () => {

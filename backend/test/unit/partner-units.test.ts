@@ -113,6 +113,16 @@ describe('the settings of the partner API', () => {
     }
   });
 
+  it('have defaults for the payments of the tables, can be changed and refuse what is outside the bounds', () => {
+    const config = loadConfig(validEnv());
+    assert.deepEqual([config.rateLimitTablePaymentsWritePerIntegrator, config.rateLimitTablePaymentsPerIntegratorPlace, config.rateLimitTablePaymentsPerPlace, config.tablePaymentsMaxAmountCents, config.rateLimitTablePaymentsReadPerIntegrator], [120, 60, 240, 500_000, 600]);
+    const custom = loadConfig(validEnv({ RATE_LIMIT_TABLE_PAYMENTS_WRITE_PER_INTEGRATOR: '7', RATE_LIMIT_TABLE_PAYMENTS_PER_INTEGRATOR_PLACE: '8', RATE_LIMIT_TABLE_PAYMENTS_PER_PLACE: '9', TABLE_PAYMENTS_MAX_AMOUNT_CENTS: '12345', RATE_LIMIT_TABLE_PAYMENTS_READ_PER_INTEGRATOR: '5' }));
+    assert.deepEqual([custom.rateLimitTablePaymentsWritePerIntegrator, custom.rateLimitTablePaymentsPerIntegratorPlace, custom.rateLimitTablePaymentsPerPlace, custom.tablePaymentsMaxAmountCents, custom.rateLimitTablePaymentsReadPerIntegrator], [7, 8, 9, 12_345, 5]);
+    for (const [variable, bad] of [['RATE_LIMIT_TABLE_PAYMENTS_WRITE_PER_INTEGRATOR', '0'], ['RATE_LIMIT_TABLE_PAYMENTS_PER_INTEGRATOR_PLACE', '0'], ['RATE_LIMIT_TABLE_PAYMENTS_PER_PLACE', '0'], ['RATE_LIMIT_TABLE_PAYMENTS_READ_PER_INTEGRATOR', '0'], ['TABLE_PAYMENTS_MAX_AMOUNT_CENTS', '99'], ['TABLE_PAYMENTS_MAX_AMOUNT_CENTS', '100000001'], ['TABLE_PAYMENTS_MAX_AMOUNT_CENTS', 'x']] as const) {
+      assert.throws(() => loadConfig(validEnv({ [variable]: bad })), (error: unknown) => error instanceof ConfigError && error.issues.some((issue) => issue.variable === variable), `${variable}=${bad}`);
+    }
+  });
+
   it('derive the token URL from the public base URL alone', () => {
     assert.equal(partnerTokenUrlOf('https://api.example.test/api'), 'https://api.example.test/api/partner/v1/oauth/token');
   });

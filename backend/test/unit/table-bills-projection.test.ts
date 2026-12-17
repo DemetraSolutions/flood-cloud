@@ -1,6 +1,7 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { MAX_BILL_LINES, buildLines, euroToCents, isBillSplit, lineTotalCents, paymentFacts, projectBill, reasonOf, storeAcceptsTablePayments, unsyncedBill } from '../../src/modules/table-bills/table-bills.projection.ts';
+import { MAX_BILL_LINES, buildLines, euroToCents, isBillSplit, lineTotalCents, paymentFacts, projectBill, reasonOf, unsyncedBill } from '../../src/modules/table-bills/table-bills.projection.ts';
+import { ObjectId } from 'mongodb';
 import { sanitizeName } from '../../src/modules/table-qr/table-qr.names.ts';
 import type { BillContext } from '../../src/modules/table-bills/table-bills.projection.ts';
 
@@ -74,7 +75,7 @@ describe('the lines of a bill', () => {
     ]);
     assert.equal(built.linesTotalCents, 2000 + 250 + 100 + 300 - 200 + 100 + 100);
     assert.deepEqual(built.lines.map((l) => l.selectable), [true, true, false, false, false, true, true]);
-    assert.deepEqual(Object.keys(built.lines[0]!), ['lineId', 'kind', 'name', 'quantity', 'unitPriceCents', 'discountPercent', 'totalCents', 'selectable', 'children']);
+    assert.deepEqual(Object.keys(built.lines[0]!), ['lineId', 'kind', 'name', 'quantity', 'unitPriceCents', 'discountPercent', 'totalCents', 'paidQuantity', 'heldQuantity', 'selectable', 'children']);
   });
 
   it('puts variants and menu items under their parent, which totals them, and never reads selectedVariants', () => {
@@ -111,7 +112,7 @@ describe('the lines of a bill', () => {
   });
 
   it('is an empty list for a bill without lines and null for lines that cannot be trusted', () => {
-    assert.deepEqual(buildLines([]), { lines: [], linesTotalCents: 0 });
+    assert.deepEqual(buildLines([]), { lines: [], linesTotalCents: 0, ids: new Set() });
     const bad: unknown[] = [
       undefined,
       'x',
@@ -224,10 +225,6 @@ describe('the reason of a bill', () => {
     assert.equal(reasonOf({ ...facts, storeAccepts: false }), 'notAccepting');
     assert.equal(reasonOf(facts), null);
   });
-
-  it('is notAccepting for every bill until the capability of step PG5 exists', () => {
-    assert.equal(storeAcceptsTablePayments(), false);
-  });
 });
 
 describe('the projection of a bill', () => {
@@ -240,8 +237,8 @@ describe('the projection of a bill', () => {
     assert.deepEqual(projected.lines.map((l) => l.selectable), [true, true]);
   });
 
-  it('is notAccepting with the real capability, offline when the place is, and keeps the lines in both', () => {
-    assert.equal(bill(stored(), { storeAccepts: storeAcceptsTablePayments() }).reason, 'notAccepting');
+  it('is notAccepting without the capability, offline when the place is, and keeps the lines in both', () => {
+    assert.equal(bill(stored(), { storeAccepts: false }).reason, 'notAccepting');
     const offline = bill(stored(), { placeOnline: false });
     assert.deepEqual([offline.reason, offline.acceptingPayments, offline.linesAvailable], ['placeOffline', false, true]);
   });
@@ -313,10 +310,49 @@ describe('the projection of a bill', () => {
     });
     const text = JSON.stringify(bill(noisy));
     assert.equal(text.includes('SECRET'), false);
-    assert.deepEqual(Object.keys(bill(noisy).lines[0]!), ['lineId', 'kind', 'name', 'quantity', 'unitPriceCents', 'discountPercent', 'totalCents', 'selectable', 'children']);
+    assert.deepEqual(Object.keys(bill(noisy).lines[0]!), ['lineId', 'kind', 'name', 'quantity', 'unitPriceCents', 'discountPercent', 'totalCents', 'paidQuantity', 'heldQuantity', 'selectable', 'children']);
   });
 
   it('the bill that is not synced shows nothing but that it is open', () => {
     assert.deepEqual(unsyncedBill('USD'), { ref: null, currency: 'USD', lines: [], totalCents: 0, linesTotalCents: 0, adjustmentCents: 0, paidCents: 0, heldCents: 0, remainingCents: 0, linesAvailable: false, acceptingPayments: false, reason: 'notSynced', savedAt: null });
+  });
+});
+
+describe('the projection of a bill with the payments of the cloud', () => {
+  const cloudId = new ObjectId();
+  const stored = (extra: Record<string, unknown> = {}) => ({ finalTotalCheckout: 30, products: [line('a', 10, 2), line('b', 10, 1)], payments: [], floodCloud: { savedAt: 1_764_844_800_000 }, ...extra });
+  const facts = (over: Record<string, unknown> = {}) => ({ cloudPaymentIds: new Set<string>(), paidCents: 0, heldCents: 0, quantities: new Map(), ...over }) as never;
+
+  it('adds what the cloud paid and holds, shows the quantities on the lines and keeps what is held out of the remaining', () => {
+    const projected = bill(stored(), { ledger: facts({ paidCents: 1000, heldCents: 500, quantities: new Map([['a', { paid: 1, held: 1 }]]) }) });
+    assert.deepEqual([projected.paidCents, projected.heldCents, projected.remainingCents, projected.reason, projected.linesAvailable], [1000, 500, 1500, null, true]);
+    assert.deepEqual(projected.lines.map((l) => [l.paidQuantity, l.heldQuantity, l.selectable]), [[1, 1, false], [0, 0, true]]);
+  });
+
+  it('is paid only when nothing is left to pay even without the holds, and has no lines to pay when the cloud has taken everything', () => {
+    const held = bill(stored(), { ledger: facts({ heldCents: 3000 }) });
+    assert.deepEqual([held.reason, held.remainingCents, held.heldCents], [null, 0, 3000]);
+    const paid = bill(stored(), { ledger: facts({ paidCents: 3000 }) });
+    assert.deepEqual([paid.reason, paid.remainingCents, paid.linesAvailable], ['paid', 0, false]);
+  });
+
+  it('does not count twice a payment of the till that names a payment of the cloud, as text or as an ObjectId, and counts the ones that name nothing known', () => {
+    const payments = [{ amount: 10, cloudPaymentId: cloudId }, { amount: 5, cloudPaymentId: cloudId.toHexString() }, { amount: 2, cloudPaymentId: new ObjectId() }, { amount: 1, cloudPaymentId: 7 }, { amount: 1 }];
+    const projected = bill(stored({ payments }), { ledger: facts({ cloudPaymentIds: new Set([cloudId.toHexString()]), paidCents: 1500 }) });
+    assert.equal(projected.paidCents, 1500 + 400);
+    assert.equal(paymentFacts([{ amount: 10, cloudPaymentId: cloudId }], new Set([cloudId.toHexString()])).any, false);
+    assert.equal(paymentFacts([{ amount: 10, cloudPaymentId: cloudId }]).paidCents, 1000);
+  });
+
+  it('gives only the amount when the cloud names a line the bill no longer has, or the bill has no trusted lines', () => {
+    const drift = bill(stored(), { ledger: facts({ quantities: new Map([['gone', { paid: 1, held: 0 }]]) }) });
+    assert.deepEqual([drift.linesAvailable, drift.lines.map((l) => l.selectable)], [false, [false, false]]);
+    const none = bill(stored({ products: 'x' }), { ledger: facts({ quantities: new Map([['a', { paid: 1, held: 0 }]]) }) });
+    assert.deepEqual([none.linesAvailable, none.lines], [false, []]);
+  });
+
+  it('shows no quantity for a child of a line', () => {
+    const projected = bill(stored({ products: [line('a', 10, 1), line('c', 1, 1, { variantParentId: 'a' })] }), { ledger: facts({ quantities: new Map([['c', { paid: 1, held: 0 }]]) }) });
+    assert.deepEqual(projected.lines[0]!.children.map((child) => child.paidQuantity), [0]);
   });
 });

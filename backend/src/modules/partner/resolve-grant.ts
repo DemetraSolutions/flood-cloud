@@ -19,7 +19,8 @@ export interface GrantRequest {
   /** The place the request is about, when it is about one. */
   readonly placeId?: ObjectId;
   /** The permission the route needs. */
-  readonly permission: IntegratorPermission;
+  /** The permission the grant must give, or a set of them of which any one is accepted (the grant is then checked once). */
+  readonly permission: IntegratorPermission | readonly IntegratorPermission[];
 }
 
 /** Resolves what an authenticated integrator may do in one group, for one request. */
@@ -49,18 +50,19 @@ export interface GrantResolverDeps {
  */
 export function createGrantResolver(deps: GrantResolverDeps): GrantResolver {
   return async (principal, request) => {
-    if (!principal.maxPermissions.has(request.permission)) {
+    const accepted: readonly IntegratorPermission[] = typeof request.permission === 'string' ? [request.permission] : request.permission;
+    if (!accepted.some((permission) => principal.maxPermissions.has(permission))) {
       throw new AppError('FORBIDDEN');
     }
     const integrator = await deps.integrators.findById(principal.integratorId);
     if (integrator === null || integrator.status !== 'active') {
       throw new AppError('NOT_FOUND');
     }
-    if (!integrator.maxPermissions.includes(request.permission)) {
+    if (!accepted.some((permission) => integrator.maxPermissions.includes(permission))) {
       throw new AppError('FORBIDDEN');
     }
     const grant = await deps.grants.findActive(principal.integratorId, request.groupId);
-    if (grant === null || !grant.permissions.includes(request.permission) || !(await deps.groups.usable([request.groupId])).has(request.groupId.toHexString())) {
+    if (grant === null || !accepted.some((permission) => grant.permissions.includes(permission)) || !(await deps.groups.usable([request.groupId])).has(request.groupId.toHexString())) {
       throw new AppError('NOT_FOUND');
     }
     let placeIds: readonly ObjectId[] | null = null;

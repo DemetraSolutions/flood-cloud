@@ -1142,3 +1142,22 @@ export async function findMirrorCardsUsingImage(principal: ScopeHolder, access: 
   const options = { projection: { _id: 1, name: 1 }, limit, sort: { _id: 1 }, maxTimeMS: LIST_MAX_TIME_MS } as const;
   return collection === 'companies' ? databases.common().collection('companies').find(filter, options).toArray() : databases.common().collection('places').find(filter, options).toArray();
 }
+
+/**
+ * Finds the group a place belongs to from its copy in the common database (`groupId`, nothing else): for the read of a list that names the place and not the group (the payments of the tables of an integrator). The caller must still verify the access to the group it gets
+ * (the grant of the integrator and `groupAccessFor`): a place in the trash, or one that does not exist, is `null`.
+ *
+ * @param databases Database accessor.
+ * @param placeId The place.
+ * @returns The group, or `null` when the place does not exist or is in the trash.
+ * @throws {Error} If the id is not an `ObjectId`.
+ * @throws {AppError} `SERVICE_UNAVAILABLE` when the read exceeds its time limit.
+ */
+export async function readPlaceGroupId(databases: Databases, placeId: ObjectId): Promise<ObjectId | null> {
+  if (!(placeId instanceof ObjectId)) {
+    throw new Error('A read of the group of a place needs its id');
+  }
+  const place = await bounded(() => databases.common().collection('places').findOne({ _id: placeId, trash: { $ne: true } }, { projection: { groupId: 1 }, maxTimeMS: LIST_MAX_TIME_MS }));
+  const groupId: unknown = place?.['groupId'];
+  return groupId instanceof ObjectId ? groupId : null;
+}

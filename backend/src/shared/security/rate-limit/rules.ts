@@ -99,6 +99,14 @@ export interface RateLimitRules {
   readonly publicReservationsPerPlace: Readonly<{ bucket: string; limit: number }>;
   /** Creations of table reservations of one public API key in one point of sale, consumed by the service before {@link RateLimitRules.publicReservationsPerPlace}, with the same limit as the one of the orders but its own counter. */
   readonly publicReservationsPerKeyPlace: Readonly<{ bucket: string; limit: number }>;
+  /** Holds, confirmations and releases of table payments of one integrator per minute, together (`table-payments-write:integrator`): runs before the body is read. */
+  readonly tablePaymentsWritePerIntegrator: RateLimitRule;
+  /** Reads of payments and of bills of the tables of one integrator per minute (the lazy expiry of holds writes, so reads are bounded too). */
+  readonly tablePaymentsReadPerIntegrator: RateLimitRule;
+  /** Holds of table payments of one integrator in one point of sale per minute, consumed by the service before {@link RateLimitRules.tablePaymentsPerPlace}. */
+  readonly tablePaymentsPerIntegratorPlace: Readonly<{ bucket: string; limit: number }>;
+  /** Holds of table payments in one point of sale per minute, over every integrator. */
+  readonly tablePaymentsPerPlace: Readonly<{ bucket: string; limit: number }>;
   /** Creations and cancellations of activation codes and revocations of store keys per authenticated user. */
   readonly storeKeyAdminPerUser: RateLimitRule;
   /** Creations, changes and revocations of public API keys per authenticated user. */
@@ -340,6 +348,10 @@ export function createRateLimitRules(config: Config): RateLimitRules {
     publicReservationsWritePerKey: Object.freeze({ bucket: 'public-reservations-write:key', limit: config.rateLimitPublicReservationsWritePerKey, key: (_req: Request, res: Response) => res.locals.apiKey?.keyId.toHexString() ?? null }),
     publicReservationsPerPlace: Object.freeze({ bucket: 'public-reservations:place', limit: config.rateLimitPublicOrdersPerPlace }),
     publicReservationsPerKeyPlace: Object.freeze({ bucket: 'public-reservations:key-place', limit: config.rateLimitPublicOrdersPerKeyPlace }),
+    tablePaymentsWritePerIntegrator: Object.freeze({ bucket: 'table-payments-write:integrator', limit: config.rateLimitTablePaymentsWritePerIntegrator, key: (_req: Request, res: Response) => res.locals.integrator?.integratorId.toHexString() ?? null }),
+    tablePaymentsPerIntegratorPlace: Object.freeze({ bucket: 'table-payments:integrator-place', limit: config.rateLimitTablePaymentsPerIntegratorPlace }),
+    tablePaymentsPerPlace: Object.freeze({ bucket: 'table-payments:place', limit: config.rateLimitTablePaymentsPerPlace }),
+    tablePaymentsReadPerIntegrator: Object.freeze({ bucket: 'table-payments-read:integrator', limit: config.rateLimitTablePaymentsReadPerIntegrator, key: (_req: Request, res: Response) => res.locals.integrator?.integratorId.toHexString() ?? null }),
     storeActivationPerIp: Object.freeze({ bucket: 'storeActivation:ip', limit: config.rateLimitStoreActivationPerIp, key: ip }),
     storeKeyAdminPerUser: Object.freeze({ bucket: 'storeKeyAdmin:user', limit: config.rateLimitStoreKeyAdminPerUser, key: perUser }),
     apiKeyAdminPerUser: Object.freeze({ bucket: 'apiKeyAdmin:user', limit: config.rateLimitApiKeyAdminPerUser, key: perUser }),

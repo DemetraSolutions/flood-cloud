@@ -12,6 +12,7 @@ import { ACTIVITY_EVENTS_INDEXES } from './activity-events-schema.ts';
 import { BILLING_CLOSURES_INDEXES } from './billing-closures-schema.ts';
 import { DEALERS_INDEXES } from './dealers-schema.ts';
 import { SETTINGS_INDEXES } from './settings-schema.ts';
+import { TABLE_PAYMENT_PROVIDERS_INDEXES, TABLE_PAYMENT_REFS_INDEXES } from './table-payments-schema.ts';
 import { TABLE_QR_KEYS_INDEXES } from './table-qr-schema.ts';
 import { INTEGRATOR_ASSERTION_JTIS_INDEXES, INTEGRATOR_GRANTS_INDEXES, INTEGRATOR_TOKENS_INDEXES, INTEGRATORS_INDEXES } from './integrators-schema.ts';
 import { MCP_OAUTH_CLIENTS_INDEXES, MCP_OAUTH_GRANTS_INDEXES, MCP_OAUTH_REQUESTS_INDEXES } from './mcp-oauth-schema.ts';
@@ -853,6 +854,9 @@ export const COLLECTIONS = {
     integratorAssertionJtis: { ownership: 'new', indexes: INTEGRATOR_ASSERTION_JTIS_INDEXES },
     // The keys of the QR codes of the tables (step PG2): one active key per place, its secret encrypted with the KEK of the server, and the generation of each table. The code finds its group through the key, so it is in the common database. Ours alone.
     tableQrKeys: { ownership: 'new', indexes: TABLE_QR_KEYS_INDEXES },
+    // Where a payment of a table lives (step PG4): `{ _id: paymentId, groupId, placeId, integratorId, createdAt }`, so an operation that names only the id of a payment finds its group. Written when a hold is made, read by every operation on a payment, deleted with the group. Ours alone.
+    tablePaymentRefs: { ownership: 'new', indexes: TABLE_PAYMENT_REFS_INDEXES },
+    tablePaymentProviders: { ownership: 'new', indexes: TABLE_PAYMENT_PROVIDERS_INDEXES },
     // The national tobacco price list (step T3): replaced as a whole by the import, read by the list; the legacy writes it too (same documents), so no unique index.
     tobaccos: {
       ownership: 'legacy-write',
@@ -917,6 +921,9 @@ export const COLLECTIONS = {
     store_event_counters: { ownership: 'new' },
     store_events: { ownership: 'new' },
     document_counters: { ownership: 'new' },
+    // The payments of the tables from the platform integrators (step PG4): `table_payments` holds one document per payment (the hold, what the integrator collected, the outcome of the till), `table_bill_ledgers` one document `{ _id: '<placeId>|<tableId>|<billId>', v }` per bill that ever had one, incremented by every transaction that touches the payments of the bill (it serializes them). No personal data. Ours alone. Their indexes (the unique ones of the reference and of the provider reference, the ones of the open bill and of the reads by the last change) are created at run time (`modules/table-payments/table-payments.indexes.ts`), never declared here.
+    table_payments: { ownership: 'new' },
+    table_bill_ledgers: { ownership: 'new' },
     // The inventory sessions of the warehouse (step MG5), their counts (one document per counted product) and the resets of a storage (step MG6, the persistent job). Their indexes are created at run time by `modules/warehouse/warehouse-inventory.indexes.ts` and `warehouse-reset.indexes.ts`.
     warehouse_inventories: { ownership: 'new' },
     warehouse_inventory_counts: { ownership: 'new' },

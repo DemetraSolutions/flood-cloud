@@ -1,14 +1,13 @@
 import { ObjectId } from 'mongodb';
-import type { Document } from 'mongodb';
 import type { GroupAccess } from '../../shared/security/scope/group-access.ts';
+import type { createChannelReader } from '../public-orders/public-orders.channel.ts';
 import type { IntegratorPrincipal, ScopeHolder } from '../../shared/security/scope/principal.ts';
-import { tableStateKey } from '../store-table-states/store-table-states.document.ts';
-import type { TableQrResolver } from '../table-qr/table-qr.resolver.ts';
-import { CANONICAL_BILL_ID } from '../table-qr/table-qr.places.ts';
+import type { TableQrResolver, TableTarget } from '../table-qr/table-qr.resolver.ts';
 import type { TableQrMode } from '../table-qr/table-qr.types.ts';
-import { projectBill, storeAcceptsTablePayments, unsyncedBill } from './table-bills.projection.ts';
-import type { TableBill } from './table-bills.projection.ts';
+import { EMPTY_LEDGER, TABLE_PAYMENTS_CAPABILITY, projectBill, unsyncedBill } from './table-bills.projection.ts';
+import type { LedgerFacts, TableBill } from './table-bills.projection.ts';
 import type { TableBillReader } from './table-bills.repository.ts';
+import { readStoredBill } from './table-bills.stored.ts';
 
 /** What the integrators read of a table by its code: where it is and, if a bill is open, the bill. */
 export interface TableBillView {
@@ -45,17 +44,34 @@ export interface TableBillsServiceDeps {
   readonly reader: TableBillReader;
   /** The currency code of a company of the group (`readCompanyCurrency`). */
   readonly currency: (holder: ScopeHolder, access: GroupAccess, companyId: ObjectId) => Promise<string | null>;
-  /** Whether the server of the point of sale was seen in the last 150 seconds: the presence the orders of the public API use (`createChannelReader`). */
-  readonly online: (access: GroupAccess, placeId: ObjectId) => Promise<boolean>;
-  /** Whether the store declared the capability to take payments of tables; defaults to {@link storeAcceptsTablePayments}. */
-  readonly storeAccepts?: () => boolean;
+  /** What is known of the server of the point of sale: seen in the last 150 seconds (the presence the orders of the public API use, `createChannelReader`), and the capability to take payments of tables it declared. */
+  readonly store: (access: GroupAccess, placeId: ObjectId) => Promise<StoreReadiness>;
+  /** What the payments of the cloud say about a bill of the table the code was resolved to (the ledger, step PG4); a read that has none sees the bill without payments of the cloud. */
+  readonly ledger?: (target: TableTarget, billId: string) => Promise<LedgerFacts>;
+}
+
+/** What is known of the server of a point of sale. */
+export interface StoreReadiness {
+  /** The server was seen in the last 150 seconds. */
+  readonly online: boolean;
+  /** The server declared the capability to take payments of tables (and it was not forgotten since). */
+  readonly acceptsTablePayments: boolean;
+}
+
+/**
+ * What is known of the server of a point of sale, from its channel: seen in the last 150 seconds, and the capability to take payments of tables it declared (kept in the channel, tied to its store key and forgotten whenever that key ends).
+ *
+ * @param channelFor The reader of the channel (`createChannelReader`).
+ */
+export function createStoreReadiness(channelFor: ReturnType<typeof createChannelReader>): TableBillsServiceDeps['store'] {
+  return async (access, placeId) => {
+    const { channel, presence } = await channelFor(access, placeId);
+    return { online: channel.online, acceptsTablePayments: presence?.capabilities.includes(TABLE_PAYMENTS_CAPABILITY) ?? false };
+  };
 }
 
 /** The currency of a bill when the company has none (or its code is not three capital letters): the euro, as the orders of the public API. */
 const DEFAULT_CURRENCY = 'EUR';
-
-/** The revision of a stored bill, `0` for one written before the revisions existed. */
-const revOf = (cloud: Document | undefined): number => (typeof cloud?.['rev'] === 'number' && Number.isSafeInteger(cloud['rev']) && cloud['rev'] >= 0 ? cloud['rev'] : 0);
 
 /**
  * Builds the service of the bills of the tables for the integrators. The group, the place and the table come from the code and the grant, never from the request; a bill that is not the one written by the key of the new store (a document of the legacy, two documents for the table,
@@ -65,32 +81,31 @@ const revOf = (cloud: Document | undefined): number => (typeof cloud?.['rev'] ==
  */
 export function createTableBillsService(deps: TableBillsServiceDeps): TableBillsService {
   const { resolver, reader } = deps;
-  const storeAccepts = deps.storeAccepts ?? storeAcceptsTablePayments;
   return {
     read: async (principal, code) => {
       const target = await resolver.resolveTarget(principal, code);
       const view = { place: target.place, table: target.table, mode: target.mode };
       const documents = await reader.read(target.holder, target.access, target.placeId, target.tableId);
-      const stored = documents[0];
-      if (stored === undefined) {
+      const found = readStoredBill(documents, target.placeId, target.tableId);
+      if (found.kind === 'none') {
         return { view: { ...view, open: false, bill: null }, etag: null };
       }
-      const cloud = stored['floodCloud'] as Document | undefined;
-      const billId: unknown = cloud?.['billId'];
-      const synced = documents.length === 1 && cloud?.['key'] === tableStateKey(target.placeId, target.tableId) && typeof billId === 'string' && CANONICAL_BILL_ID.test(billId);
-      if (synced && target.billId !== null && target.billId !== billId) {
+      const { stored } = found;
+      if (found.kind === 'synced' && target.billId !== null && target.billId !== found.billId) {
         // A variable code is for one bill: the table was closed and opened again since.
         return { view: { ...view, open: false, bill: null }, etag: null };
       }
       const company: unknown = stored['companyId'];
       const code3 = company instanceof ObjectId ? await deps.currency(target.holder, target.access, company) : null;
       const currency = code3 !== null && /^[A-Z]{3}$/.test(code3) ? code3 : DEFAULT_CURRENCY;
-      if (!synced) {
+      if (found.kind === 'unsynced') {
         return { view: { ...view, open: true, bill: unsyncedBill(currency) }, etag: null };
       }
-      const ref = target.refOf(billId as string);
-      const bill = projectBill(stored, { currency, ref, lineIdOf: (timestampId) => target.lineRefOf(billId as string, timestampId), placeOnline: await deps.online(target.access, target.placeId), storeAccepts: storeAccepts() });
-      return { view: { ...view, open: true, bill }, etag: `"${ref}.${revOf(cloud)}"` };
+      const { billId } = found;
+      const ref = target.refOf(billId);
+      const [readiness, ledger] = await Promise.all([deps.store(target.access, target.placeId), deps.ledger === undefined ? EMPTY_LEDGER : deps.ledger(target, billId)]);
+      const bill = projectBill(stored, { currency, ref, lineIdOf: (timestampId) => target.lineRefOf(billId, timestampId), placeOnline: readiness.online, storeAccepts: readiness.acceptsTablePayments, ledger });
+      return { view: { ...view, open: true, bill }, etag: `"${ref}.${found.rev}"` };
     },
   };
 }

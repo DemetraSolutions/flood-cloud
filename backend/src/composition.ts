@@ -340,7 +340,13 @@ import { createIntegratorGrantsService } from './modules/integrators/integrator-
 import { createGrantPlaces } from './modules/integrators/integrator-places.ts';
 import { createIntegratorTokensRepository } from './modules/integrators/integrator-tokens.repository.ts';
 import { createIntegratorsController } from './modules/integrators/integrators.controller.ts';
-import { noopIntegratorAccessHook } from './modules/integrators/integrators.hooks.ts';
+import { createTablePaymentsAccessHook } from './modules/table-payments/table-payments.hook.ts';
+import { createPartnerTablePaymentsRoutes } from './modules/table-payments/table-payments.routes.ts';
+import { createTablePaymentsController } from './modules/table-payments/table-payments.controller.ts';
+import { createTablePaymentsService } from './modules/table-payments/table-payments.service.ts';
+import { createHeldReleaser } from './modules/table-payments/table-payments.release.ts';
+import { createTablePaymentRefsRepository, createTablePaymentsRepository } from './modules/table-payments/table-payments.repository.ts';
+import { createTablePaymentsIndexGuard } from './modules/table-payments/table-payments.indexes.ts';
 import { createIntegratorsRepository } from './modules/integrators/integrators.repository.ts';
 import { createIntegratorGrantsRoutes, createIntegratorsRoutes } from './modules/integrators/integrators.routes.ts';
 import { createIntegratorsService } from './modules/integrators/integrators.service.ts';
@@ -353,7 +359,7 @@ import { createChannelReader } from './modules/public-orders/public-orders.chann
 import { createTableBillsController } from './modules/table-bills/table-bills.controller.ts';
 import { createTableBillReader } from './modules/table-bills/table-bills.repository.ts';
 import { createPartnerTableBillsRoutes } from './modules/table-bills/table-bills.routes.ts';
-import { createTableBillsService } from './modules/table-bills/table-bills.service.ts';
+import { createStoreReadiness, createTableBillsService } from './modules/table-bills/table-bills.service.ts';
 import { readCompanyCurrency } from './shared/security/scope/group-mirror.ts';
 import { createTableQrController, createTableQrResolutionController } from './modules/table-qr/table-qr.controller.ts';
 import { createTableQrEvents } from './modules/table-qr/table-qr.events.ts';
@@ -582,6 +588,11 @@ export function createBackofficeModules(deps: BackofficeDeps): BackofficeModules
   const oauthGrants = createOAuthGrantsRepository(databases);
   const mcpCredentials = createMcpCredentialsRevoker(mcpTokensRepository, oauthGrants);
   const groups = createGroupsRepository(databases);
+  // The access of the platform integrators ends in four ways (suspension, revocation, narrowing of the grant, partner API off): each one releases their payment holds, so no table stays blocked (step PG4). The bell is the one of the store events, created below.
+  const integratorAccessHook = createTablePaymentsAccessHook({
+    refs: createTablePaymentRefsRepository(databases),
+    release: createHeldReleaser({ databases, groups, payments: createTablePaymentsRepository(databases), announcer: { announce: (groupId, placeId, seq) => storeEvents.announce(groupId, placeId, seq) }, eventIndexes: tracked(createStoreEventsIndexGuard(databases, logger, now)), now }),
+  });
   const dealers = createDealersRepository(databases);
   const rules = createRateLimitRules(config);
 
@@ -628,7 +639,7 @@ export function createBackofficeModules(deps: BackofficeDeps): BackofficeModules
     now,
   });
   const usersController = createUsersController(usersService);
-  const settingsService = createSettingsService({ repository: settingsRepository, activityLog, versionKey, securityPolicy, sustainedDefault: config.rateLimitApiSustainedMode, forceReport: config.securityPolicyForceReport === 'on', partnerHook: noopIntegratorAccessHook, limits: { perMinute: config.rateLimitApiPerUser, perHour: config.rateLimitApiPerUserHour, perDay: config.rateLimitApiPerUserDay }, now });
+  const settingsService = createSettingsService({ repository: settingsRepository, activityLog, versionKey, securityPolicy, sustainedDefault: config.rateLimitApiSustainedMode, forceReport: config.securityPolicyForceReport === 'on', partnerHook: integratorAccessHook, limits: { perMinute: config.rateLimitApiPerUser, perHour: config.rateLimitApiPerUserHour, perDay: config.rateLimitApiPerUserDay }, now });
   const dealersController = createDealersController(createDealersService({ dealers, users, usersService, priceLists: settingsService, versionKey, activityLog, now }));
   const eInvoicingAccounts = createEInvoicingAccountsController(
     createEInvoicingAccountsService({
@@ -1121,8 +1132,8 @@ export function createBackofficeModules(deps: BackofficeDeps): BackofficeModules
   const integratorTokens = createIntegratorTokensRepository(databases);
   const integratorGrants = createIntegratorGrantsRepository(databases);
   const passwordRecheck = createPasswordRecheck({ users, credentials, activityLog, pepper: config.legacyPasswordPepper });
-  const integratorsService = createIntegratorsService({ repository: integratorsRepository, tokens: integratorTokens, passwordRecheck, hook: noopIntegratorAccessHook, activityLog, now });
-  const integratorGrantsService = createIntegratorGrantsService({ grants: integratorGrants, integrators: integratorsRepository, places: createGrantPlaces(databases), passwordRecheck, hook: noopIntegratorAccessHook, activityLog, now });
+  const integratorsService = createIntegratorsService({ repository: integratorsRepository, tokens: integratorTokens, passwordRecheck, hook: integratorAccessHook, activityLog, now });
+  const integratorGrantsService = createIntegratorGrantsService({ grants: integratorGrants, integrators: integratorsRepository, places: createGrantPlaces(databases), passwordRecheck, hook: integratorAccessHook, activityLog, now });
   // The QR codes of the tables (step PG2): the key of a place, the fixed codes, the reprint of a table and what the till reads; the events of the registry tell the till when they change.
   const tableQrService = createTableQrService({
     config: config.tableQr,
@@ -1319,17 +1330,35 @@ export function createPartnerModule(deps: PartnerApiDeps): PartnerModule {
   const tableQrResolution = createTableQrResolutionController(tableQrResolver);
   // The read of the bill of a table (step PG3): the very resolver above, the store presence the orders of the public API use, the currency of the company of the bill.
   const channelFor = createChannelReader({ state: createStoreStateReader({ groups: createGroupsRepository(databases), databases }), keys: createStoreKeysRepository(databases), events: createStoreEventsRepository(databases), now });
-  const tableBills = createTableBillsController(
-    createTableBillsService({
-      resolver: tableQrResolver,
-      reader: createTableBillReader(databases),
-      currency: (holder, access, companyId) => readCompanyCurrency(holder, access, databases, companyId),
-      online: async (access, placeId) => (await channelFor(access, placeId)).channel.online,
-    }),
-  );
+  const store = createStoreReadiness(channelFor);
+  const tableBillReader = createTableBillReader(databases);
+  const paymentsRepository = createTablePaymentsRepository(databases);
+  const partnerGrant = createGrantResolver({ integrators, grants, groups, places, rateLimiter, perGroupPerMinute: config.rateLimitPartnerGroupPerMinute });
+  const tablePayments = createTablePaymentsService({
+    databases,
+    resolver: tableQrResolver,
+    reader: tableBillReader,
+    grant: partnerGrant,
+    groups: createGroupsRepository(databases),
+    integrators,
+    payments: paymentsRepository,
+    refs: createTablePaymentRefsRepository(databases),
+    store,
+    announcer: createStoreEventsService({ databases, logger, now }),
+    paymentIndexes: createTablePaymentsIndexGuard(databases, logger, now),
+    eventIndexes: createStoreEventsIndexGuard(databases, logger, now),
+    limiter: rateLimiter,
+    integratorPlaceBudget: { bucket: rules.tablePaymentsPerIntegratorPlace.bucket, limit: config.rateLimitTablePaymentsPerIntegratorPlace },
+    placeBudget: { bucket: rules.tablePaymentsPerPlace.bucket, limit: config.rateLimitTablePaymentsPerPlace },
+    maxAmountCents: config.tablePaymentsMaxAmountCents,
+    logger,
+    now,
+  });
+  const tableBills = createTableBillsController(createTableBillsService({ resolver: tableQrResolver, reader: tableBillReader, currency: (holder, access, companyId) => readCompanyCurrency(holder, access, databases, companyId), store, ledger: tablePayments.ledgerFacts }));
+  const tablePaymentsRoutes = createPartnerTablePaymentsRoutes(createTablePaymentsController(tablePayments), createIdempotencyStore(databases, idempotencyBodyKey(Buffer.from(config.versionHmacKey.reveal(), 'base64')), now), rules.tablePaymentsWritePerIntegrator, rules.tablePaymentsReadPerIntegrator);
   return {
     token: createPartnerTokenEndpoint({ integrators, tokens, rateLimiter, perIntegrator: rules.partnerTokenPerIntegrator, tokenUrl: partnerTokenUrlOf(config.apiPublicBaseUrl), activityLog, apiPublicBaseUrl: config.apiPublicBaseUrl, now }),
-    routes: createPartnerRoutes(createPartnerMe({ integrators, grants, groups, places }), [...createPartnerTableQrRoutes(tableQrResolution), ...createPartnerTableBillsRoutes(tableBills)]),
+    routes: createPartnerRoutes(createPartnerMe({ integrators, grants, groups, places }), [...createPartnerTableQrRoutes(tableQrResolution), ...createPartnerTableBillsRoutes(tableBills, rules.tablePaymentsReadPerIntegrator), ...tablePaymentsRoutes]),
     authenticate: createAuthenticateIntegrator({ integrators, tokens, rateLimiter, activityLog, apiPublicBaseUrl: config.apiPublicBaseUrl, defaults: { perMinute: config.partnerApiDefaultRateLimitPerMinute, perDay: config.partnerApiDefaultDailyQuota }, now }),
   };
 }

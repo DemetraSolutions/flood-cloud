@@ -158,6 +158,11 @@ data:
   RATE_LIMIT_PARTNER_TOKEN_PER_INTEGRATOR: ""
   RATE_LIMIT_PARTNER_CODE_MISS_PER_INTEGRATOR: ""
   RATE_LIMIT_PARTNER_CODE_MISS_PER_KID: ""
+  RATE_LIMIT_TABLE_PAYMENTS_WRITE_PER_INTEGRATOR: ""
+  RATE_LIMIT_TABLE_PAYMENTS_PER_INTEGRATOR_PLACE: ""
+  RATE_LIMIT_TABLE_PAYMENTS_PER_PLACE: ""
+  RATE_LIMIT_TABLE_PAYMENTS_READ_PER_INTEGRATOR: ""
+  TABLE_PAYMENTS_MAX_AMOUNT_CENTS: ""
   RATE_LIMIT_INTEGRATOR_ADMIN_PER_USER: ""
   PUBLIC_API_USAGE_FLUSH_SECONDS: ""
   # QR codes of the tables (Flood Pay): the ids of the encryption keys (1-32 lower case letters, digits or dashes) and the https address the codes lead to. The keys themselves (TABLE_QR_KEK, TABLE_QR_KEK_PREVIOUS) are secrets: they come from the secret manager, never from here. Empty: the feature is off

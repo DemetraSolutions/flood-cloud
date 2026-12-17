@@ -1383,7 +1383,7 @@ Oltre ai limiti della chiave: 60 scritture al minuto per chiave (creazioni, modi
 
 Questo capitolo è per i **fornitori di servizi** (per esempio un'app di pagamento al tavolo) che si collegano a **più attività** di Flood Cloud con un'unica integrazione. È diverso dalle API descritte sopra: si usa un'altra famiglia di indirizzi, `https://<host>/partner/v1` *(host da definire)*, e un'autenticazione senza chiavi segrete condivise. Le API pubbliche con `X-Api-Key` non danno accesso a questa famiglia, e viceversa.
 
-> **Stato.** In questa versione sono disponibili l'**ottenimento del token** (`POST /partner/v1/oauth/token`), **`GET /partner/v1/me`**, con cui scopri a quali attività e a quali punti vendita sei stato autorizzato, **`POST /partner/v1/table-codes/resolution`**, che riconosce il tavolo di un QR, e **`POST /partner/v1/table-codes/bill`**, che legge il conto aperto di quel tavolo. Gli endpoint per inviare i pagamenti arrivano in una versione successiva di questo documento: i permessi che li governano (`tablePayments:read`, `tablePayments:write`) compaiono già in `GET /me`. Finché non sono disponibili, ogni conto risponde `acceptingPayments: false` con `reason: "notAccepting"` (vedi «Lettura del conto»).
+> **Stato.** In questa versione sono disponibili l'**ottenimento del token** (`POST /partner/v1/oauth/token`), **`GET /partner/v1/me`**, con cui scopri a quali attività e a quali punti vendita sei stato autorizzato, **`POST /partner/v1/table-codes/resolution`**, che riconosce il tavolo di un QR, e **`POST /partner/v1/table-codes/bill`**, che legge il conto aperto di quel tavolo, e i **pagamenti al tavolo** (`POST /partner/v1/table-codes/payments`, conferma, annullo e letture: vedi «Pagamenti al tavolo»). Un conto accetta un pagamento solo se il locale ha attivato questa funzione con il proprio software di cassa: l'attivazione arriva con un aggiornamento successivo del software del locale e, finché un locale non l'ha attivata, il suo conto risponde `acceptingPayments: false` con `reason: "notAccepting"` e le trattenute sono rifiutate con `409` (vedi «Lettura del conto»).
 
 ### Come si ottiene l'accesso
 1. **Contatta Flood Cloud** e accetta i termini per gli integratori. Flood registra la tua azienda (nome, ragione sociale, **contatto per la sicurezza**, versione dei termini accettata), i **permessi massimi** che le attività potranno concederti e, se concordato, i limiti e l'**elenco degli indirizzi IP** dai quali chiamerai.
@@ -1628,11 +1628,11 @@ Legge il **conto aperto** del tavolo a cui porta un codice. Serve il permesso `t
       "ref": "Q3m0n2gqkq9bYb3m1l0Z8A",
       "currency": "EUR",
       "lines": [
-        { "lineId": "Xk2nV0c8mQe4tL9aR7uYhA", "kind": "product", "name": "Hamburger", "quantity": 2, "unitPriceCents": 800, "discountPercent": 0, "totalCents": 1800, "selectable": true,
+        { "lineId": "Xk2nV0c8mQe4tL9aR7uYhA", "kind": "product", "name": "Hamburger", "quantity": 2, "unitPriceCents": 800, "discountPercent": 0, "totalCents": 1800, "paidQuantity": 0, "heldQuantity": 0, "selectable": true,
           "children": [
-            { "lineId": "b7PqHn3sT1wZk6Dy0JfXcg", "kind": "product", "name": "Formaggio", "quantity": 2, "unitPriceCents": 100, "discountPercent": 0, "totalCents": 200, "selectable": false, "children": [] }
+            { "lineId": "b7PqHn3sT1wZk6Dy0JfXcg", "kind": "product", "name": "Formaggio", "quantity": 2, "unitPriceCents": 100, "discountPercent": 0, "totalCents": 200, "paidQuantity": 0, "heldQuantity": 0, "selectable": false, "children": [] }
           ] },
-        { "lineId": "d9LsU2oE5rNb8GmV4iWqKw", "kind": "seats", "name": "Coperto", "quantity": 2, "unitPriceCents": 200, "discountPercent": 0, "totalCents": 400, "selectable": true, "children": [] }
+        { "lineId": "d9LsU2oE5rNb8GmV4iWqKw", "kind": "seats", "name": "Coperto", "quantity": 2, "unitPriceCents": 200, "discountPercent": 0, "totalCents": 400, "paidQuantity": 0, "heldQuantity": 0, "selectable": true, "children": [] }
       ],
       "totalCents": 2200,
       "linesTotalCents": 2200,
@@ -1646,7 +1646,29 @@ Legge il **conto aperto** del tavolo a cui porta un codice. Serve il permesso `t
       "savedAt": "2026-12-17T10:15:30.000Z"
     } } }
 ```
-con l'intestazione `ETag: "Q3m0n2gqkq9bYb3m1l0Z8A.7"`.
+con l'intestazione `ETag: "Q3m0n2gqkq9bYb3m1l0Z8A.7"`. Qui il locale **non** ha ancora attivato i pagamenti dal tavolo (`acceptingPayments: false`, `reason: "notAccepting"`).
+
+#### Esempio: conto che accetta pagamenti, con un coperto pagato e un hamburger in corso di pagamento
+```json
+{ "data": {
+    "place": { "id": "665f1c2e9b1d4a0012ab34c3", "name": "Bar Centrale" },
+    "table": { "name": "Tavolo 1", "roomName": "Sala" },
+    "mode": "static",
+    "open": true,
+    "bill": {
+      "ref": "Q3m0n2gqkq9bYb3m1l0Z8A",
+      "currency": "EUR",
+      "lines": [
+        { "lineId": "Xk2nV0c8mQe4tL9aR7uYhA", "kind": "product", "name": "Hamburger", "quantity": 2, "unitPriceCents": 800, "discountPercent": 0, "totalCents": 1800, "paidQuantity": 0, "heldQuantity": 1, "selectable": true, "children": [] },
+        { "lineId": "d9LsU2oE5rNb8GmV4iWqKw", "kind": "seats", "name": "Coperto", "quantity": 1, "unitPriceCents": 200, "discountPercent": 0, "totalCents": 200, "paidQuantity": 1, "heldQuantity": 0, "selectable": false, "children": [] }
+      ],
+      "totalCents": 2000, "linesTotalCents": 2000, "adjustmentCents": 0,
+      "paidCents": 200, "heldCents": 900, "remainingCents": 900,
+      "linesAvailable": true, "acceptingPayments": true, "reason": null,
+      "savedAt": "2026-12-17T10:15:30.000Z"
+    } } }
+```
+Un cliente ha già pagato il coperto (`paidQuantity: 1`, e la riga non è più `selectable`) e un altro sta pagando un hamburger (`heldQuantity: 1`, `heldCents: 900`): restano da pagare 900 centesimi, cioè l'altro hamburger.
 
 #### Esempio: QR del conto (modalità `dynamic`)
 Stessa risposta, con `"mode": "dynamic"`. Il codice vale solo per **quel** conto: se nel frattempo il tavolo è stato chiuso e riaperto con un altro conto, la risposta è quella del tavolo senza conto (sotto) oppure, se il codice non vale più, `404`.
@@ -1690,7 +1712,7 @@ Il locale ha diviso il conto (sottotavoli, divisione per persona o per parti). I
     "open": true,
     "bill": {
       "ref": "Q3m0n2gqkq9bYb3m1l0Z8A", "currency": "EUR",
-      "lines": [ { "lineId": "d9LsU2oE5rNb8GmV4iWqKw", "kind": "product", "name": "Pizza", "quantity": 4, "unitPriceCents": 900, "discountPercent": 0, "totalCents": 3600, "selectable": false, "children": [] } ],
+      "lines": [ { "lineId": "d9LsU2oE5rNb8GmV4iWqKw", "kind": "product", "name": "Pizza", "quantity": 4, "unitPriceCents": 900, "discountPercent": 0, "totalCents": 3600, "paidQuantity": 0, "heldQuantity": 0, "selectable": false, "children": [] } ],
       "totalCents": 3600, "linesTotalCents": 3600, "adjustmentCents": 0,
       "paidCents": 0, "heldCents": 0, "remainingCents": 3600,
       "linesAvailable": false, "acceptingPayments": false, "reason": "billSplit",
@@ -1708,7 +1730,7 @@ Quando il locale ha incassato tutto, `remainingCents` è `0`. Le righe restano e
     "open": true,
     "bill": {
       "ref": "Q3m0n2gqkq9bYb3m1l0Z8A", "currency": "EUR",
-      "lines": [ { "lineId": "Xk2nV0c8mQe4tL9aR7uYhA", "kind": "product", "name": "Hamburger", "quantity": 2, "unitPriceCents": 1100, "discountPercent": 0, "totalCents": 2200, "selectable": false, "children": [] } ],
+      "lines": [ { "lineId": "Xk2nV0c8mQe4tL9aR7uYhA", "kind": "product", "name": "Hamburger", "quantity": 2, "unitPriceCents": 1100, "discountPercent": 0, "totalCents": 2200, "paidQuantity": 0, "heldQuantity": 0, "selectable": false, "children": [] } ],
       "totalCents": 2200, "linesTotalCents": 2200, "adjustmentCents": 0,
       "paidCents": 2200, "heldCents": 0, "remainingCents": 0,
       "linesAvailable": false, "acceptingPayments": false, "reason": "paid",
@@ -1725,7 +1747,7 @@ Quando il locale ha incassato tutto, `remainingCents` è `0`. Le righe restano e
     "open": true,
     "bill": {
       "ref": "Q3m0n2gqkq9bYb3m1l0Z8A", "currency": "EUR",
-      "lines": [ { "lineId": "Xk2nV0c8mQe4tL9aR7uYhA", "kind": "product", "name": "Menu del giorno", "quantity": 1, "unitPriceCents": 1500, "discountPercent": 0, "totalCents": 1500, "selectable": false, "children": [] } ],
+      "lines": [ { "lineId": "Xk2nV0c8mQe4tL9aR7uYhA", "kind": "product", "name": "Menu del giorno", "quantity": 1, "unitPriceCents": 1500, "discountPercent": 0, "totalCents": 1500, "paidQuantity": 0, "heldQuantity": 0, "selectable": false, "children": [] } ],
       "totalCents": 1350, "linesTotalCents": 1500, "adjustmentCents": -150,
       "paidCents": 500, "heldCents": 0, "remainingCents": 850,
       "linesAvailable": false, "acceptingPayments": false, "reason": "notAccepting",
@@ -1745,9 +1767,9 @@ Qui il locale ha applicato uno sconto di 1,50 € al conto (`adjustmentCents` ne
 | `bill.totalCents` | **totale del conto in centesimi, come calcolato dalla cassa del locale**. È l'importo che fa fede |
 | `bill.linesTotalCents` | somma dei totali delle righe in `lines` |
 | `bill.adjustmentCents` | `totalCents − linesTotalCents`: sconti o maggiorazioni applicati all'intero conto, resi. Positivo = il conto vale più delle righe, negativo = meno |
-| `bill.paidCents` | quanto è già stato pagato (incassato dal locale) |
-| `bill.heldCents` | importo in corso di pagamento. **Oggi sempre `0`**: sarà usato con i pagamenti |
-| `bill.remainingCents` | `max(0, totalCents − paidCents − heldCents)`: quanto resta da pagare |
+| `bill.paidCents` | quanto è già stato pagato: incassato dal locale e pagamenti confermati tramite le integrazioni (il tuo e quelli degli altri integratori) |
+| `bill.heldCents` | importo in corso di pagamento: la somma delle trattenute attive (non scadute) di tutti gli integratori, mancia esclusa |
+| `bill.remainingCents` | `max(0, totalCents − paidCents − heldCents)`: quanto resta da pagare e da trattenere. È il massimo di una nuova trattenuta |
 | `bill.linesAvailable` | `true` se si potrà pagare **per righe**; altrimenti si potrà pagare solo per importo (vedi sotto) |
 | `bill.acceptingPayments` | `true` se il conto può ricevere un pagamento dalla tua integrazione adesso |
 | `bill.reason` | se `acceptingPayments` è `false`, il perché (tabella sotto); `null` se `acceptingPayments` è `true` |
@@ -1763,14 +1785,16 @@ Ogni riga di `lines`:
 | `unitPriceCents` | prezzo unitario **IVA inclusa**, prima dello sconto di riga, in centesimi |
 | `discountPercent` | sconto di riga in percentuale (`0`–`100`) |
 | `totalCents` | totale della riga in centesimi, sconto di riga applicato, **comprese le sue righe figlie** |
-| `selectable` | `true` se si potrà scegliere questa riga per pagarla; vedi sotto |
+| `paidQuantity` | quanto della riga è già stato pagato tramite le integrazioni, nell'unità di `quantity` (`0` per una riga figlia) |
+| `heldQuantity` | quanto della riga è riservato da trattenute attive (`0` per una riga figlia) |
+| `selectable` | `true` se puoi scegliere questa riga per pagarla; vedi sotto |
 | `children` | righe figlie con la stessa forma: le **varianti** di un prodotto (per esempio «Formaggio» aggiunto a un hamburger) e le **voci di un menu**. Il totale della riga padre già le comprende: non sommarle di nuovo |
 
 **Importi.** Tutti gli importi sono **interi in centesimi**, nella valuta `currency`: non servono né si usano decimali. Il **totale della cassa (`totalCents`) fa fede**: le righe sono un dettaglio per mostrare il conto e per scegliere cosa pagare, e il loro totale può differire per sconti o maggiorazioni applicati all'intero conto (`adjustmentCents`). Non ricalcolare mai il totale a partire dalle righe.
 
-**Righe selezionabili.** Una riga è `selectable` solo se: `linesAvailable` è `true`, è una riga di primo livello (mai una variante o una voce di menu da sola), è un prodotto o un coperto, e il suo totale è positivo. Servizio, mancia e righe di sconto non sono selezionabili: si pagano come parte dell'importo.
+**Righe selezionabili.** Una riga è `selectable` solo se: `linesAvailable` è `true`, è una riga di primo livello (mai una variante o una voce di menu da sola), è un prodotto o un coperto, il suo totale è positivo e ne resta una parte né pagata né trattenuta (`quantity − paidQuantity − heldQuantity > 0`). Servizio, mancia e righe di sconto non sono selezionabili: si pagano come parte dell'importo.
 
-**Quando le righe non sono disponibili (`linesAvailable: false`).** Succede se il conto ha uno sconto o una maggiorazione sull'intero conto (`adjustmentCents` diverso da `0`), se il locale ha già registrato **un qualunque pagamento** su quel conto, se il conto è diviso, se non resta nulla da pagare, o se le righe del conto non sono leggibili in modo affidabile (per esempio sono troppe: oltre 500). In questi casi nessuna riga è `selectable`: si potrà pagare solo l'importo. Le righe sono comunque elencate, tranne quando non sono leggibili in modo affidabile (allora `lines` è vuoto e `adjustmentCents` è tutto il totale). Il totale resta valido.
+**Quando le righe non sono disponibili (`linesAvailable: false`).** Succede se il conto ha uno sconto o una maggiorazione sull'intero conto (`adjustmentCents` diverso da `0`), se il locale ha già registrato **un qualunque pagamento** su quel conto, se il conto è diviso, se non resta nulla da pagare, se le righe del conto non sono leggibili in modo affidabile (per esempio sono troppe: oltre 500) o se il conto è stato spostato o unito dopo un pagamento per righe (le righe cambiano identificativo). In questi casi nessuna riga è `selectable`: si potrà pagare solo l'importo. Le righe sono comunque elencate, tranne quando non sono leggibili in modo affidabile (allora `lines` è vuoto e `adjustmentCents` è tutto il totale). Il totale resta valido.
 
 #### Perché un conto non accetta pagamenti (`reason`)
 Le ragioni si valutano **in quest'ordine** e vale la prima:
@@ -1779,31 +1803,201 @@ Le ragioni si valutano **in quest'ordine** e vale la prima:
 |---|---|---|
 | `notSynced` | il locale non ha ancora comunicato il conto in una forma leggibile (o il suo totale non è utilizzabile) | riprova dopo qualche secondo, senza insistere in ciclo; non mostrare importi |
 | `billSplit` | il conto è diviso (sottotavoli, per persona o per parti) | il conto non si paga da qui: mostralo, se vuoi, in sola lettura |
-| `paid` | non resta nulla da pagare | mostra «conto pagato» |
+| `paid` | non resta nulla da pagare, **anche senza contare le trattenute attive** (un conto il cui resto è tutto trattenuto non è `paid`: le trattenute possono ancora essere annullate o scadere) | mostra «conto pagato» |
 | `placeOffline` | il server del locale non risponde da più di 2 minuti e mezzo | riprova più tardi: non c'è modo di sapere se il conto è cambiato |
-| `notAccepting` | il locale non ha ancora attivato il pagamento dei conti dal tavolo tramite la tua integrazione | **oggi è la risposta di ogni conto online non pagato**: i pagamenti non sono ancora disponibili in questa versione |
+| `notAccepting` | il locale non ha attivato il pagamento dei conti dal tavolo | non proporre il pagamento: l'attivazione dipende dal software del locale |
 
-Quindi **in questa versione `acceptingPayments` è sempre `false`**: la lettura serve a mostrare il conto al cliente. Quando i pagamenti saranno disponibili, il valore passerà a `true` per i locali che li hanno attivati; non dedurlo dal locale o dall'ora, **leggi sempre il campo**.
+`acceptingPayments` è `true` solo per i locali che hanno attivato i pagamenti dal tavolo; non dedurlo dal locale o dall'ora, **leggi sempre il campo**. Finché un locale non li ha attivati, la lettura serve a mostrare il conto al cliente.
 
 #### `ETag` e righe
 - Ogni risposta con un conto leggibile ha un `ETag` che cambia a **ogni modifica del conto** da parte del locale (una riga aggiunta, un conto spostato su un altro tavolo o unito a un altro, il ricalcolo del servizio…). Uguale `ETag` = stesso conto, nessuna modifica.
 - Un `lineId` è un identificativo **opaco**: non interpretarlo né costruirlo. Resta uguale tra due letture dello stesso conto, ma **vale solo insieme all'`ETag` con cui lo hai letto**: se il conto cambia (anche per uno spostamento o un'unione di tavoli) gli identificativi delle righe possono cambiare.
 - **Prima di far pagare per righe, rileggi sempre il conto**, mostra al cliente le righe attuali e usa l'`ETag` e i `lineId` di quella lettura. Se l'`ETag` è cambiato rispetto a quello che il cliente ha visto, mostragli di nuovo il conto aggiornato.
 - Per pagare un importo non servono le righe: usa `remainingCents` della lettura più recente.
+- Per pagare serve **sempre** l'`ETag`: lo passi in `If-Match` alla trattenuta (vedi «Pagamenti al tavolo»).
 - L'`ETag` è del conto, non una promessa di validità nel tempo: non memorizzare conti a lungo.
 - Il `ref` è lo stesso per tutta la vita del conto; un conto nuovo sullo stesso tavolo ha un `ref` diverso.
 
 #### Errori e limiti
 - **`404 NOT_FOUND` uniforme.** Per qualunque motivo il codice non risolve, come per `resolution`: la risposta è sempre la stessa e non rivela se un'attività esiste. Un tavolo senza conto **non** è un `404`: è `200` con `open: false`.
-- **`429`.** Valgono gli stessi limiti sui fallimenti della risoluzione (un `404` conta, una lettura riuscita no) e i limiti generali. Rispetta `Retry-After`.
+- **`429`.** Valgono gli stessi limiti sui fallimenti della risoluzione (un `404` conta, una lettura riuscita no), i limiti generali e un limite di letture (600 al minuto, condiviso con la lettura dei pagamenti). Rispetta `Retry-After`.
 - **Altri errori:** `401`, `403` (non hai `tableBills:read`), `422` (corpo non valido), `503` (servizio sospeso temporaneamente o lettura troppo lenta: riprova dopo `Retry-After` o più tardi).
 - **Frequenza di lettura.** Non rileggere il conto in ciclo serrato: se vuoi tenere aggiornata la pagina del cliente, rileggilo a intervalli di qualche secondo e confronta l'`ETag`. Ogni lettura conta nei tuoi limiti al minuto.
 - **Dati.** Il conto mostra solo righe, importi e stato dei pagamenti: **nessun dato del cliente, dell'operatore o note del locale**.
+
+### Pagamenti al tavolo
+Dopo aver letto il conto, il cliente può pagarne una parte (o tutto) dalla tua app. Il pagamento è una **trattenuta** (riservi l'importo sul conto del locale per 5 minuti), poi **incassi** dal cliente con il tuo provider di pagamento, poi **confermi** a Flood. Il locale riceve la conferma e registra il pagamento sul conto del tavolo. Cinque chiamate, tutte con il token e la prova DPoP (`htm` e `htu` della chiamata che fai):
+
+| Chiamata | Serve a | Permesso |
+|---|---|---|
+| `POST /partner/v1/table-codes/payments` | trattenere un importo del conto | `tablePayments:write` |
+| `POST /partner/v1/table-payments/{id}/confirmation` | dichiarare che hai incassato | `tablePayments:write` |
+| `DELETE /partner/v1/table-payments/{id}` | annullare una trattenuta non confermata | `tablePayments:write` |
+| `GET /partner/v1/table-payments/{id}` | leggere un pagamento | `tablePayments:read` o `tablePayments:write` |
+| `GET /partner/v1/table-payments?placeId=…` | elencare i tuoi pagamenti, anche per riprendere dopo un errore | `tablePayments:read` o `tablePayments:write` |
+
+Ogni risposta ha `Cache-Control: no-store`. Vedi i pagamenti **solo tu**: un pagamento di un altro integratore, o di un punto vendita per cui non sei autorizzato, risponde sempre `404`.
+
+#### Il flusso, passo per passo
+1. **Leggi il conto** (`POST /partner/v1/table-codes/bill`): controlla `acceptingPayments`, scegli l'importo (`remainingCents` al massimo) o le righe (`lineId` con `selectable: true`) e **conserva l'`ETag`** della risposta.
+2. **Trattieni** (`POST /partner/v1/table-codes/payments`), con `If-Match` = quell'`ETag` e una `Idempotency-Key` nuova. Se rispondi `201`, l'importo è riservato per te fino a `holdExpiresAt` (5 minuti): nessun altro può pagarlo.
+3. **Incassa dal cliente soltanto dopo il `201`** e prima di `holdExpiresAt`, per `amountCents + tipCents`. Non addebitare mai prima della trattenuta: se la trattenuta viene rifiutata, il cliente non deve aver pagato nulla.
+4. **Conferma** (`POST …/confirmation`) subito dopo l'incasso, con il riferimento dell'incasso presso il tuo provider.
+5. Se l'incasso fallisce o il cliente rinuncia, **annulla** (`DELETE`): l'importo torna disponibile subito (altrimenti si libera da solo alla scadenza).
+
+#### POST /partner/v1/table-codes/payments
+Trattiene un importo del conto del tavolo a cui porta il codice. Il codice si riconosce come per la lettura del conto (stesso `404` uniforme e stessi limiti sui fallimenti).
+- **Intestazioni obbligatorie:**
+  - `Idempotency-Key`: un UUID nuovo per ogni tentativo di pagamento. Se non sai se la richiesta è arrivata (timeout, errore di rete), **ripetila con la stessa chiave e lo stesso corpo**: ottieni lo stesso pagamento (nello stato in cui si trova adesso), mai un secondo. La chiave vale 24 ore; con la stessa chiave e un corpo diverso ricevi `409`. Se la prima richiesta non si è mai conclusa la chiave resta riservata fino alla scadenza: in quel caso ritrova il pagamento con `GET /partner/v1/table-payments?placeId=…&reference=…`.
+  - `If-Match`: l'`ETag` del conto **esattamente come l'hai letto**, virgolette comprese (per esempio `"Q3m0n2gqkq9bYb3m1l0Z8A.7"`). Un solo valore: elenchi, `W/"…"` e `*` non sono ammessi. Mancante o malformato: `422`; il conto è cambiato dopo la tua lettura: `412`; è un altro conto (il tavolo è stato chiuso e riaperto): `409`.
+- **Corpo** (al più 16 KB, JSON, nessun'altra proprietà):
+
+  | Campo | Significato |
+  |---|---|
+  | `code` | il codice del QR, come per la lettura |
+  | `reference` | il **tuo** riferimento del pagamento: 1–64 caratteri tra lettere, cifre e `. _ : -`. **Univoco per te e per punto vendita, per sempre** (un riferimento già usato è `409`). **Non metterci dati personali** del cliente: usa un identificativo interno opaco |
+  | `amountCents` | importo da trattenere in centesimi, intero ≥ 1, **mancia esclusa**; al massimo il `remainingCents` della tua lettura e il massimo per pagamento (5000 € salvo accordi diversi) |
+  | `tipCents` | mancia in centesimi, intero ≥ 0, non oltre `amountCents` e non oltre 10 000 (100 €). La mancia è **in più** del conto: incassi `amountCents + tipCents` e il locale la registra come mancia |
+  | `lines` | facoltativo: per pagare **per righe**, da 1 a 100 voci `{ "lineId", "quantity" }` (nessuna riga ripetuta). Senza `lines` il pagamento è per importo |
+
+  **Per righe.** Ogni `lineId` è quello della tua ultima lettura (vale solo con quell'`ETag`) e deve avere `selectable: true`. La `quantity` è un numero intero di unità, al più `quantity − paidQuantity − heldQuantity` della riga; una riga con quantità **non intera** (per esempio un prodotto a peso) si paga solo per intero e con la sua quantità esatta, e una riga che costa meno di un centesimo a unità si paga solo per intero. **Non calcoli tu l'importo:** `amountCents` deve essere esattamente la somma delle quote delle righe, calcolate così: il totale della riga (le sue righe figlie comprese) è diviso per la quantità in centesimi interi, ogni unità costa il totale diviso la quantità, arrotondato per difetto, e **l'ultima unità** della riga chiude il totale. Per esempio una riga da 8,99 € di 3 pezzi vale 299, 299 e 301 centesimi: pagando un pezzo alla volta paghi 299, poi 299, poi 301. Se `amountCents` non coincide con le quote, ricevi `422` (`amountCents` / `incorrect`).
+- **Richiesta**
+  ```http
+  POST /partner/v1/table-codes/payments HTTP/1.1
+  Host: <host>
+  Authorization: DPoP fc_iat_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+  DPoP: eyJ0eXAiOiJkcG9wK2p3dCIsImFsZyI6IkVTMjU2Iiwi...
+  Content-Type: application/json
+  Idempotency-Key: <UUID generato dal tuo sistema>
+  If-Match: "Q3m0n2gqkq9bYb3m1l0Z8A.7"
+
+  { "code": "AaChoqOkpaan2Alx5vHdjBP4sY8yJ4LeEA", "reference": "pay-2026-000123", "amountCents": 1000, "tipCents": 100 }
+  ```
+  Per righe, per esempio un hamburger e un coperto:
+  ```json
+  { "code": "AaChoqOkpaan2Alx5vHdjBP4sY8yJ4LeEA", "reference": "pay-2026-000124", "amountCents": 1100, "tipCents": 0,
+    "lines": [ { "lineId": "Xk2nV0c8mQe4tL9aR7uYhA", "quantity": 1 }, { "lineId": "d9LsU2oE5rNb8GmV4iWqKw", "quantity": 1 } ] }
+  ```
+- **Risposta `201`**, con `Location: /partner/v1/table-payments/6571a4f3c2b8e90012ab5001`:
+  ```json
+  { "data": {
+      "id": "6571a4f3c2b8e90012ab5001",
+      "placeId": "665f1c2e9b1d4a0012ab34c3",
+      "reference": "pay-2026-000123",
+      "billRef": "Q3m0n2gqkq9bYb3m1l0Z8A",
+      "status": "held",
+      "amountCents": 1000,
+      "tipCents": 100,
+      "lines": [],
+      "holdExpiresAt": "2026-12-17T10:20:30.000Z",
+      "method": null,
+      "providerReference": null,
+      "confirmedAt": null,
+      "overdue": false,
+      "outcome": null,
+      "createdAt": "2026-12-17T10:15:30.000Z",
+      "updatedAt": "2026-12-17T10:15:30.000Z"
+  } }
+  ```
+  Con le righe, `lines` elenca ciò che hai pagato: `[ { "lineId": "Xk2nV0c8mQe4tL9aR7uYhA", "quantity": 1, "amountCents": 900 }, { "lineId": "d9LsU2oE5rNb8GmV4iWqKw", "quantity": 1, "amountCents": 200 } ]`. Importi e quantità sono **fissati** nella trattenuta.
+- **Dopo la trattenuta**, rileggendo il conto vedrai l'importo in `heldCents` (e `heldQuantity` sulle righe): è la tua trattenuta, e quelle degli altri, a ridurre `remainingCents`.
+- **Rifiuti `409 CONFLICT`:** il corpo dell'errore indica `details: [{ "field", "issue" }]`:
+
+  | `field` / `issue` | Significato e che cosa fare |
+  |---|---|
+  | `bill` / `noOpenBill` | il tavolo non ha un conto aperto |
+  | `bill` / `notSynced`, `billSplit`, `paid`, `placeOffline`, `notAccepting` | il conto non accetta pagamenti: sono le ragioni di `reason` della lettura del conto (vedi la tabella sopra) |
+  | `bill` / `billChanged` | il conto del tavolo non è più quello che hai letto (chiuso e riaperto): rileggi |
+  | `lines` / `linesUnavailable` | il conto non si può pagare per righe (sconto sul conto, pagamenti già registrati, righe non leggibili…): paga per importo |
+  | `lines.N` … `/ linesUnavailable` | la riga `N` non è selezionabile (già pagata o trattenuta per intero, o non pagabile da sola) |
+  | `lines.N.quantity` / `exceedsRemaining` | la quantità chiesta supera quanto resta della riga: rileggi il conto |
+  | `amountCents` / `exceedsRemaining` | l'importo supera quanto resta da pagare (anche per le trattenute di altri): rileggi il conto e riduci |
+  | `reference` / `duplicateReference` | hai già usato questo riferimento in questo punto vendita |
+  | `payment` / `tableHoldLimit` | ci sono già 3 trattenute attive sul tavolo: riprova tra poco |
+  | `payment` / `integratorHoldLimit` | hai già 10 trattenute attive in questo punto vendita |
+  | `payment` / `billLimit` | il conto ha già raggiunto il numero massimo di pagamenti (100) |
+  | `Idempotency-Key` / `reused` | stessa chiave con un corpo diverso |
+  | `Idempotency-Key` / `pending` | stessa chiave e stesso corpo di una richiesta che non si è mai conclusa: ritrova il pagamento per `reference` |
+- **`422`:** campi del corpo non validi o non previsti; `Idempotency-Key` o `If-Match` mancanti o malformati (`field` `Idempotency-Key` o `If-Match`); `amountCents` o `tipCents` oltre i massimi (`maximum`); `lines.N.lineId` / `unknown` (riga che non è del conto letto); `lines.N.quantity` / `incorrect` (quantità non ammessa); `amountCents` / `incorrect` (importo diverso dalla somma delle righe). **`412`:** il conto è cambiato dopo la tua lettura: rileggilo, mostra al cliente il conto aggiornato e riprova con il nuovo `ETag`.
+
+#### POST /partner/v1/table-payments/{id}/confirmation
+Dichiari che hai **incassato** il pagamento trattenuto. Corpo (al più 2 KB, nessun'altra proprietà):
+```json
+{ "method": "electronic", "providerReference": "PSP-8f3a21c" }
+```
+- `method`: `electronic` (carta o portafoglio elettronico) o `voucher` (buono). `providerReference`: il riferimento dell'incasso presso il tuo provider, 1–128 caratteri stampabili senza spazi; **deve essere diverso per ogni pagamento tuo** (un riferimento già usato per un altro tuo pagamento è `409`).
+- **Risposta `200`** con il pagamento: `status: "confirmed"`, `method`, `providerReference`, `confirmedAt`.
+- Ripetere la **stessa** conferma (stesso `method` e `providerReference`) è sicuro: `200` con lo stesso pagamento. Una conferma con un **altro** riferimento su un pagamento già confermato è `409` (`providerReference` / `alreadyConfirmed`).
+- **Se hai confermato in ritardo.** La trattenuta dura 5 minuti. Se l'incasso del cliente ha richiesto più tempo, **puoi ancora confermare fino a 10 minuti dopo la scadenza**: il locale accetta il pagamento solo se il conto è ancora lo stesso, l'importo è ancora disponibile e le righe sono ancora libere. Se non lo è, la risposta è `409` (`payment` / `holdExpired`): **devi rimborsare il cliente**. Oltre i 10 minuti dalla scadenza la risposta è sempre `409` `holdExpired`.
+- Un pagamento annullato (`released`) non si può confermare: `409` (`payment` / `released`).
+
+#### DELETE /partner/v1/table-payments/{id}
+Annulla una trattenuta **non confermata**: l'importo torna subito disponibile sul conto. Nessun corpo.
+- **Risposta `200`** con il pagamento (`status: "released"`).
+- Ripetibile: se la trattenuta è già annullata o scaduta la risposta è `200` con lo stato in cui si trova, senza altri effetti.
+- Un pagamento già confermato non si annulla: `409` (`providerReference` / `alreadyConfirmed`). Se hai incassato e vuoi tornare indietro, **rimborsa tu il cliente presso il tuo provider**.
+
+#### GET /partner/v1/table-payments/{id} e GET /partner/v1/table-payments
+- **Un pagamento:** `200` con il pagamento. Una trattenuta scaduta si legge `expired`.
+- **Elenco:** parametri in query `placeId` (**obbligatorio**: il punto vendita), `reference` (il tuo riferimento, per ritrovare un pagamento), `updatedSince` (data e ora ISO 8601: solo i pagamenti modificati da quell'istante in poi), `cursor` e `limit` (1–100, predefinito 20). I pagamenti sono in ordine di ultima modifica, dal meno recente, e vedi solo i tuoi. Risposta `200`:
+  ```json
+  { "data": [ { "id": "6571a4f3c2b8e90012ab5001", "placeId": "665f1c2e9b1d4a0012ab34c3", "reference": "pay-2026-000123", "billRef": "Q3m0n2gqkq9bYb3m1l0Z8A",
+                "status": "confirmed", "amountCents": 1000, "tipCents": 100, "lines": [],
+                "holdExpiresAt": "2026-12-17T10:20:30.000Z", "method": "electronic", "providerReference": "PSP-8f3a21c",
+                "confirmedAt": "2026-12-17T10:17:02.000Z", "overdue": false, "outcome": null,
+                "createdAt": "2026-12-17T10:15:30.000Z", "updatedAt": "2026-12-17T10:17:02.000Z" } ],
+    "page": { "limit": 20, "next": null } }
+  ```
+  Per riprendere dopo un errore di rete: `GET /partner/v1/table-payments?placeId=665f1c2e9b1d4a0012ab34c3&reference=pay-2026-000123`. Per allineare i tuoi pagamenti, passa a `updatedSince` l'ultimo `updatedAt` già letto (meno un po' di margine) e aggiorna per `id`.
+- Errori: `404` (pagamento o punto vendita non tuoi, sconosciuti o non più autorizzati), `403` (non hai nessun permesso sui pagamenti), `422` (parametri non validi, `placeId` mancante), `429`.
+
+#### Il pagamento: campi e stati
+| Campo | Significato |
+|---|---|
+| `id` | identificativo del pagamento |
+| `placeId` | il punto vendita |
+| `reference` | il riferimento che hai scelto |
+| `billRef` | il `ref` del conto su cui è il pagamento |
+| `status` | stato, sotto |
+| `amountCents`, `tipCents` | importo e mancia in centesimi |
+| `lines` | `[{ lineId, quantity, amountCents }]` delle righe pagate, `[]` per un pagamento per importo |
+| `holdExpiresAt` | quando scade la trattenuta (ISO 8601, UTC) |
+| `method`, `providerReference`, `confirmedAt` | come hai dichiarato l'incasso; `null` finché non confermi |
+| `overdue` | `true` se il pagamento è confermato da più di 10 minuti e il locale non ha ancora risposto: contatta il locale; se non verrà applicato, rimborsa |
+| `outcome` | l'esito del locale, `{ status, reason, at }`; `null` finché il locale non risponde |
+| `createdAt`, `updatedAt` | ISO 8601, UTC |
+
+| `status` | Significato | Che cosa fare |
+|---|---|---|
+| `held` | importo trattenuto, nulla incassato | incassa e conferma entro `holdExpiresAt`, oppure annulla |
+| `confirmed` | hai incassato e dichiarato | attendi l'esito del locale |
+| `applied` | il locale ha registrato il pagamento sul conto | fatto; il cliente ha pagato |
+| `rejected` | il locale non ha potuto registrarlo (`outcome.reason`) | **rimborsa il cliente** |
+| `released` | trattenuta annullata (da te o da Flood) | niente da rimborsare se non hai incassato |
+| `expired` | la trattenuta è scaduta senza conferma | se hai già incassato, prova a confermare (sopra) altrimenti **rimborsa** |
+
+Flood rilascia da sola le tue trattenute non confermate (stato `released`) se il tuo accesso viene sospeso o revocato, o se un'attività revoca o riduce il tuo consenso: i pagamenti già confermati non si toccano. L'esito del locale (`applied` e `rejected`) è comunicato con l'aggiornamento del software del locale che gestisce i pagamenti dal tavolo: fino ad allora i pagamenti restano `confirmed` e, dopo 10 minuti, `overdue`.
+
+**Se il conto cambia dopo che hai confermato.** Se il conto cambia dopo la tua conferma e il pagamento eccede ciò che resta da pagare, il locale lo applica comunque e gestisce la differenza al suo interno: non è un errore per te.
+
+#### Che cosa devi fare (obblighi del pagamento)
+- **Addebita il cliente solo dopo aver ricevuto `201` dalla trattenuta**, mai prima, e solo per `amountCents + tipCents`.
+- **Conferma subito** dopo l'incasso e comunque **entro 10 minuti dalla scadenza** della trattenuta.
+- **Rimborsa il cliente** se la conferma risponde `409` `holdExpired`, se il pagamento diventa `rejected`, o se risulta `expired` dopo che hai incassato e non riesci a confermarlo.
+- **Non ripetere un pagamento con una nuova `Idempotency-Key` se non sai com'è finito il precedente:** ritrovalo con `GET /partner/v1/table-payments?placeId=…&reference=…` (o ripeti la stessa richiesta con la stessa chiave) e controlla lo `status`.
+- **Un `reference` e un `providerReference` per ogni pagamento**, mai riutilizzati. Il `reference` **non deve contenere dati personali** del cliente.
+- **Rileggi il conto** (e mostra al cliente l'importo aggiornato) prima di ogni nuova trattenuta e dopo ogni `409` o `412`.
+- Non tenere trattenute inutilizzate: annullale (`DELETE`) se il cliente rinuncia.
+- Se vedi `overdue: true`, non lasciare il cliente nel dubbio: contatta il locale.
+
+#### Limiti dei pagamenti
+Oltre ai limiti generali: **massimo 3 trattenute attive per tavolo**, **10 per te in ogni punto vendita**, **100 pagamenti per conto**; **120 operazioni di scrittura al minuto** (trattenute, conferme e annulli insieme); **60 trattenute al minuto per punto vendita** per integratore (e un tetto complessivo per punto vendita per tutti gli integratori); **600 letture al minuto** (pagamenti e conti insieme). Valori indicativi, salvo accordi diversi. Oltre: `429` con `Retry-After`. Importo massimo di un pagamento: 5000 € salvo accordi diversi.
 
 ### Limiti di utilizzo
 - **Richieste:** per integratore, **60 al minuto** e **10 000 al giorno** (giorno UTC), salvo valori diversi concordati. Ogni risposta riporta `RateLimit-Limit`, `RateLimit-Remaining` e `RateLimit-Reset` (secondi alla riapertura della finestra). Oltre il limite al minuto: `429` con codice `RATE_LIMITED` e `Retry-After`; oltre la quota giornaliera: `429` con codice `QUOTA_EXCEEDED` e `Retry-After` fino a mezzanotte UTC.
 - **Per attività:** per ogni attività che ti ha autorizzato vale anche un limite di richieste al minuto (60 salvo accordi diversi), così un'attività non consuma tutto il tuo budget; oltre, `429` con `Retry-After`.
 - **Token:** al massimo **30 token al minuto** (60 richieste al minuto da uno stesso indirizzo IP al token endpoint). Un token vale 5 minuti: riutilizzalo, non chiederne uno per chiamata.
+- **Pagamenti al tavolo:** limiti propri, descritti in «Limiti dei pagamenti».
 - **Tentativi non riusciti:** troppi tentativi con credenziali non valide dallo stesso indirizzo IP sono rifiutati con `429` per un breve periodo, anche con credenziali giuste.
 - Rispetta sempre `Retry-After` e non ripetere subito una richiesta respinta.
 
@@ -1817,6 +2011,10 @@ Stesso formato delle altre API: `{ "error": { "code": "…", "message": "…" } 
 | `403` | `FORBIDDEN` | l'operazione richiede un permesso che non fa parte di quelli che Flood ti ha assegnato |
 | `404` | `NOT_FOUND` | la risorsa non esiste **o non sei autorizzato** per quell'attività o punto vendita: le due situazioni non si distinguono |
 | `405` | `METHOD_NOT_ALLOWED` | metodo non previsto (metodi ammessi nell'header `Allow`) |
+| `409` | `CONFLICT` | la richiesta è in conflitto con lo stato del conto o del pagamento (`details` dice quale: vedi «Pagamenti al tavolo») |
+| `412` | `PRECONDITION_FAILED` | il conto è cambiato dopo la tua lettura (`If-Match` non più valido): rileggilo |
+| `413` | `PAYLOAD_TOO_LARGE` | corpo oltre il limite (16 KB per una trattenuta, 2 KB per una conferma) |
+| `422` | `VALIDATION_ERROR` | corpo, parametri o intestazioni non validi o non previsti (`details` indica il campo) |
 | `429` | `RATE_LIMITED` / `QUOTA_EXCEEDED` | limite al minuto o quota giornaliera superati |
 | `503` | `SERVICE_UNAVAILABLE` | il servizio è sospeso temporaneamente; riprova dopo `Retry-After` |
 | `500` | `INTERNAL_ERROR` | errore del servizio; riprova più tardi |
@@ -1830,6 +2028,7 @@ Ogni risposta contiene `X-Request-Id`: indicalo quando contatti l'assistenza. Le
 - **Non scrivere nei log** asserzioni, prove DPoP, token o chiavi private.
 - Tieni **aggiornato il contatto per la sicurezza**: Flood lo usa per avvisarti di problemi.
 - Gestisci `401` (non ripetere in ciclo: nuovo token una volta, poi segnala), `403`, `404` (potresti non essere più autorizzato: rileggi `GET /me`), `429` e `503` rispettando `Retry-After`.
+- Per i pagamenti al tavolo valgono gli obblighi elencati in «Che cosa devi fare (obblighi del pagamento)»: addebito solo dopo la trattenuta, rimborso su `holdExpired` o `rejected`, nessun dato personale nel `reference`, recupero con `?reference=`.
 - Se un consenso viene revocato o l'accesso sospeso, le tue richieste smettono di funzionare subito: non è un malfunzionamento.
 
 ## Buone pratiche di integrazione

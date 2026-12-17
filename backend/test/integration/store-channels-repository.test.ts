@@ -53,6 +53,15 @@ describe('the connection of a store stream', () => {
     assert.equal(await channels().countDocuments({ _id: nobody }), 0);
   });
 
+  it('reads the capabilities a server declared, ignoring what is not a list of texts, and forgets them when the key ends', async () => {
+    const [declared, junk, bare] = [new ObjectId(), new ObjectId(), new ObjectId()];
+    await channels().insertMany([{ _id: declared, groupId: GROUP, capabilities: ['tablePayments', 5, null, 'other'] }, { _id: junk, groupId: GROUP, capabilities: 'tablePayments' }, { _id: bare, groupId: GROUP }]);
+    const read = async () => Object.fromEntries((await repository().presences([declared, junk, bare])).map((presence) => [presence.placeId.toHexString(), presence.capabilities]));
+    assert.deepEqual(await read(), { [declared.toHexString()]: ['tablePayments', 'other'], [junk.toHexString()]: [], [bare.toHexString()]: [] });
+    await repository().invalidateChannel(declared);
+    assert.deepEqual((await read())[declared.toHexString()], []);
+  });
+
   it('reads the signal and the generation of the channels that exist, with 0 for what is not written yet', async () => {
     const [full, bare, missing] = [new ObjectId(), new ObjectId(), new ObjectId()];
     await channels().insertMany([{ _id: full, groupId: GROUP, lastSeq: 7, generation: 3 }, { _id: bare, groupId: GROUP }]);

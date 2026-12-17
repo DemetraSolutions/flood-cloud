@@ -1,3 +1,4 @@
+import { ObjectId } from 'mongodb';
 import type { Document } from 'mongodb';
 import { sanitizeName } from '../table-qr/table-qr.names.ts';
 
@@ -34,7 +35,11 @@ export interface BillLine {
   readonly discountPercent: number;
   /** The total of the line **with its children** (variants and menu items), in cents. */
   readonly totalCents: number;
-  /** Whether the line can be chosen to be paid (only a top-level product or the covers, with a positive total, when the lines of the bill are available). */
+  /** How much of the line the payments of the cloud that were confirmed (or applied by the till) paid: `0` for a line nothing paid and for a child. Only the payments of the cloud say it: the till never marks a line. */
+  readonly paidQuantity: number;
+  /** How much of the line the holds of the cloud that are alive now reserve (`0` for a child). */
+  readonly heldQuantity: number;
+  /** Whether the line can be chosen to be paid (only a top-level product or the covers, with a positive total and something left that is neither paid nor held, when the lines of the bill are available). */
   readonly selectable: boolean;
   readonly children: readonly BillLine[];
 }
@@ -59,6 +64,30 @@ export interface TableBill {
   readonly savedAt: string | null;
 }
 
+/** What was paid and held of one line, in the unit of its quantity. */
+export interface LineQuantities {
+  readonly paid: number;
+  readonly held: number;
+}
+
+/**
+ * What the payments of the cloud say about one bill (the ledger of step PG4), computed from the stored payments of the bill: the ids of the payments the till may name in its own list of payments (so they are not counted twice), the amounts, and the quantities by line.
+ * The lines are named by the `timestampId` the till gave them, never by the opaque id the integrators see.
+ */
+export interface LedgerFacts {
+  /** The ids (hexadecimal) of the payments of the cloud of this bill that were confirmed, applied or rejected: a payment of the till whose `cloudPaymentId` is one of them is the same payment and is not a payment of the till. */
+  readonly cloudPaymentIds: ReadonlySet<string>;
+  /** What the payments of the cloud paid: the amount of a confirmed one, the amount and the tip of one the till applied (the tip is then a line of the bill). */
+  readonly paidCents: number;
+  /** What the holds that are alive reserve. */
+  readonly heldCents: number;
+  /** Paid and held quantities by `timestampId` of a line. */
+  readonly quantities: ReadonlyMap<string, LineQuantities>;
+}
+
+/** No payment of the cloud: what a bill that has none (and the reads that do not know the ledger) is. */
+export const EMPTY_LEDGER: LedgerFacts = Object.freeze({ cloudPaymentIds: new Set<string>(), paidCents: 0, heldCents: 0, quantities: new Map<string, LineQuantities>() });
+
 /** What the decision on a bill needs from outside the bill itself. */
 export interface BillContext {
   /** The currency of the company of the bill, a code of three capital letters. */
@@ -69,17 +98,14 @@ export interface BillContext {
   readonly lineIdOf: (timestampId: string) => string;
   /** Whether the server of the point of sale was seen in the last 150 seconds. */
   readonly placeOnline: boolean;
-  /** Whether the store declared that it takes payments of tables (see {@link storeAcceptsTablePayments}). */
+  /** Whether the store declared that it takes payments of tables (the capability of its channel, see {@link TABLE_PAYMENTS_CAPABILITY}). */
   readonly storeAccepts: boolean;
+  /** What the payments of the cloud say of the bill; none when absent. */
+  readonly ledger?: LedgerFacts;
 }
 
-/**
- * Whether the server of the point of sale declared the capability to take payments of tables. **Always `false` until step PG5**, which brings the capability (declared by the store, tied to its key, cleared at every activation): until then no bill accepts payments from the cloud and the reason is `notAccepting`.
- * The one place to change when the capability exists.
- */
-export function storeAcceptsTablePayments(): boolean {
-  return false;
-}
+/** The capability a server of a point of sale declares when it takes payments of tables from the cloud (step PG5 brings the route that declares it; it is tied to the store key and forgotten whenever that key ends). */
+export const TABLE_PAYMENTS_CAPABILITY = 'tablePayments';
 
 /** A plain object: what a document read from the database is made of. */
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -196,13 +222,19 @@ interface Node {
 interface BuiltLines {
   readonly lines: readonly BillLine[];
   readonly linesTotalCents: number;
+  /** The `timestampId` of every line of the bill, children included. */
+  readonly ids: ReadonlySet<string>;
 }
 
+/** Nothing paid and nothing held. */
+const NONE: LineQuantities = Object.freeze({ paid: 0, held: 0 });
+
 /** Makes the lines of a node and its descendants: the total of a line is its own plus the totals of its children. */
-function nodeLine(node: Node, depth: number, lineIdOf: (timestampId: string) => string): BillLine {
-  const children = node.children.map((child) => nodeLine(child, depth + 1, lineIdOf));
+function nodeLine(node: Node, depth: number, lineIdOf: (timestampId: string) => string, quantities: ReadonlyMap<string, LineQuantities>): BillLine {
+  const children = node.children.map((child) => nodeLine(child, depth + 1, lineIdOf, quantities));
   const totalCents = node.line.ownCents + children.reduce((sum, child) => sum + child.totalCents, 0);
   const { line } = node;
+  const { paid, held } = depth === 1 ? (quantities.get(line.lineId) ?? NONE) : NONE;
   return {
     lineId: lineIdOf(line.lineId),
     kind: line.kind,
@@ -211,7 +243,9 @@ function nodeLine(node: Node, depth: number, lineIdOf: (timestampId: string) => 
     unitPriceCents: line.unitPriceCents,
     discountPercent: line.discountPercent,
     totalCents,
-    selectable: depth === 1 && (line.kind === 'product' || line.kind === 'seats') && totalCents > 0,
+    paidQuantity: paid,
+    heldQuantity: held,
+    selectable: depth === 1 && (line.kind === 'product' || line.kind === 'seats') && totalCents > 0 && line.quantity - paid - held > 0,
     children,
   };
 }
@@ -225,9 +259,10 @@ const depthOf = (node: Node): number => 1 + Math.max(0, ...node.children.map(dep
  *
  * @param products The stored `products` of the bill (any value).
  * @param lineIdOf The id a line leaves the server with (opaque in a real read; the stored `timestampId` by default).
+ * @param quantities What the payments of the cloud paid and hold of the top-level lines, by `timestampId`: a line with nothing left is not selectable.
  * @returns The lines and their sum in cents, or `null` when the lines cannot be trusted: not a list, more than {@link MAX_BILL_LINES}, a line that cannot be read (see `flatLineOf`: an id of another shape than {@link LINE_ID}, numbers out of range, a total beyond a billion), two lines with the same id, a line whose parent is not in the bill, a loop of parents, or nesting deeper than {@link MAX_LINE_DEPTH}.
  */
-export function buildLines(products: unknown, lineIdOf: (timestampId: string) => string = (timestampId) => timestampId): BuiltLines | null {
+export function buildLines(products: unknown, lineIdOf: (timestampId: string) => string = (timestampId) => timestampId, quantities: ReadonlyMap<string, LineQuantities> = EMPTY_LEDGER.quantities): BuiltLines | null {
   if (!Array.isArray(products) || products.length > MAX_BILL_LINES) {
     return null;
   }
@@ -259,25 +294,35 @@ export function buildLines(products: unknown, lineIdOf: (timestampId: string) =>
   if (roots.length === 0 ? order.length > 0 : roots.some((root) => depthOf(root) > MAX_LINE_DEPTH) || roots.reduce((sum, root) => sum + reached(root), 0) !== order.length) {
     return null;
   }
-  const lines = roots.map((root) => nodeLine(root, 1, lineIdOf));
-  return { lines, linesTotalCents: lines.reduce((sum, line) => sum + line.totalCents, 0) };
+  const lines = roots.map((root) => nodeLine(root, 1, lineIdOf, quantities));
+  return { lines, linesTotalCents: lines.reduce((sum, line) => sum + line.totalCents, 0), ids: new Set(nodes.keys()) };
+}
+
+/** The id of a payment of the cloud a payment of the till names, as text: the text of `cloudPaymentId` or its hexadecimal form when it is an `ObjectId`; `null` for anything else. */
+function cloudPaymentIdOf(value: unknown): string | null {
+  return typeof value === 'string' ? value : value instanceof ObjectId ? value.toHexString() : null;
 }
 
 /** What the payments registered at the till say. */
 export interface PaymentFacts {
   /** The sum in cents of the payments that count: an amount that is a finite number, not negative, with a `metadata.status` that is absent or `completed`. */
   readonly paidCents: number;
-  /** Whether the bill has any payment entry at all (counted or not: a pending one may still become a payment). */
+  /** Whether the bill has any payment entry of the till at all (counted or not: a pending one may still become a payment); an entry that is a payment of the cloud does not count. */
   readonly any: boolean;
 }
 
 /**
- * Reads the payments registered at the till. A pending payment (`metadata.status` of Satispay that is not `completed`) is not paid; an amount that is not a finite non-negative number (nor above {@link MAX_AMOUNT}) is not counted. The payment of the cloud will be told apart in step PG4.
+ * Reads the payments registered at the till. A pending payment (`metadata.status` of Satispay that is not `completed`) is not paid; an amount that is not a finite non-negative number (nor above {@link MAX_AMOUNT}) is not counted. A payment that names (`cloudPaymentId`) a payment of the cloud of the same bill
+ * is that payment, which the ledger counts: it is left out here, so it is never counted twice; a `cloudPaymentId` that is none of them (another bill, a made-up one) is a payment of the till like any other.
  *
  * @param payments The stored `payments` (any value).
+ * @param cloudPaymentIds The ids of the payments of the cloud of this bill.
  */
-export function paymentFacts(payments: unknown): PaymentFacts {
-  const list: unknown[] = Array.isArray(payments) ? (payments as unknown[]) : [];
+export function paymentFacts(payments: unknown, cloudPaymentIds: ReadonlySet<string> = EMPTY_LEDGER.cloudPaymentIds): PaymentFacts {
+  const list: unknown[] = (Array.isArray(payments) ? (payments as unknown[]) : []).filter((payment) => {
+    const named = isRecord(payment) ? cloudPaymentIdOf(payment['cloudPaymentId']) : null;
+    return named === null || !cloudPaymentIds.has(named);
+  });
   let paidCents = 0;
   for (const payment of list) {
     if (!isRecord(payment)) {
@@ -317,6 +362,7 @@ export function isBillSplit(stored: Document): boolean {
 export interface ReasonFacts {
   readonly synced: boolean;
   readonly split: boolean;
+  /** What is still to pay, **holds not subtracted**: zero is `paid`. A bill whose rest is all held is not `paid`: its holds may be released. */
   readonly remainingCents: number;
   readonly placeOnline: boolean;
   readonly storeAccepts: boolean;
@@ -360,7 +406,9 @@ export function unsyncedBill(currency: string): TableBill {
  * - **Total:** `totalCents` is `finalTotalCheckout` of the till in cents; a bill without a finite total in range is `notSynced` with a total of `0`.
  * - **Lines:** the tree of {@link buildLines}; `linesTotalCents` their sum and `adjustmentCents` the rest of the total (a discount or surcharge on the bill, returns). When the lines cannot be trusted (or are too many) the list is empty, `linesTotalCents` is `0` and the whole total is the adjustment.
  * - **`linesAvailable`:** the lines are trusted, the adjustment is zero, the till registered no payment at all, and the bill is not split and has a total to pay; otherwise only the amount can be paid, and no line is `selectable`.
- * - **Paid:** `paidCents` from {@link paymentFacts}; `heldCents` is `0` until step PG4; `remainingCents = max(0, total - paid - held)`.
+ * - **Paid:** `paidCents` = what the till registered ({@link paymentFacts}, without the payments that are the ones of the cloud) plus what the payments of the cloud paid; `heldCents` = what the holds that are alive reserve; `remainingCents = max(0, total - paid - held)`.
+ *   `reason` is `paid` only when nothing is left to pay even without the holds.
+ * - **Lines of the cloud:** a line shows how much of it was paid and is held; one with nothing left is not selectable. When a payment of the cloud names a line the bill no longer has (a move or a merge gave the lines new ids) the lines are no longer reliable: `linesAvailable` is false and only the amount can be paid.
  *
  * @param stored The stored bill as read with the projection of the reader (`products`, `payments`, `finalTotalCheckout`, the split fields, `floodCloud.savedAt`).
  * @param context The reference, the currency and what is known of the store.
@@ -369,15 +417,19 @@ export function projectBill(stored: Document, context: BillContext): TableBill {
   const total = stored['finalTotalCheckout'];
   const totalOk = isFiniteNumber(total) && Math.abs(total) <= MAX_AMOUNT;
   const totalCents = totalOk ? euroToCents(total) : 0;
-  const built = buildLines(stored['products'], context.lineIdOf);
-  const payments = paymentFacts(stored['payments']);
+  const ledger = context.ledger ?? EMPTY_LEDGER;
+  const built = buildLines(stored['products'], context.lineIdOf, ledger.quantities);
+  const payments = paymentFacts(stored['payments'], ledger.cloudPaymentIds);
   const split = isBillSplit(stored);
   const linesTotalCents = built?.linesTotalCents ?? 0;
   const adjustmentCents = totalCents - linesTotalCents;
-  const heldCents = 0;
-  const remainingCents = Math.max(0, totalCents - payments.paidCents - heldCents);
-  const reason = reasonOf({ synced: totalOk, split, remainingCents, placeOnline: context.placeOnline, storeAccepts: context.storeAccepts });
-  const linesAvailable = totalOk && built !== null && adjustmentCents === 0 && !payments.any && !split && remainingCents > 0;
+  const paidCents = Math.min(payments.paidCents + ledger.paidCents, MAX_CENTS);
+  const payableCents = Math.max(0, totalCents - paidCents);
+  const heldCents = ledger.heldCents;
+  const remainingCents = Math.max(0, payableCents - heldCents);
+  const reason = reasonOf({ synced: totalOk, split, remainingCents: payableCents, placeOnline: context.placeOnline, storeAccepts: context.storeAccepts });
+  const known = built !== null && [...ledger.quantities.keys()].every((id) => built.ids.has(id));
+  const linesAvailable = totalOk && built !== null && known && adjustmentCents === 0 && !payments.any && !split && payableCents > 0;
   const mark = (line: BillLine): BillLine => ({ ...line, selectable: linesAvailable && line.selectable, children: line.children.map(mark) });
   return {
     ref: context.ref,
@@ -386,7 +438,7 @@ export function projectBill(stored: Document, context: BillContext): TableBill {
     totalCents,
     linesTotalCents,
     adjustmentCents,
-    paidCents: payments.paidCents,
+    paidCents,
     heldCents,
     remainingCents,
     linesAvailable,

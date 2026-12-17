@@ -42,11 +42,12 @@ export interface StoreChannelWatcher {
   close(): Promise<void>;
 }
 
-/** What the channel of a point of sale says of its server: the position it confirmed and when it was last seen (`null` for what never happened). */
+/** What the channel of a point of sale says of its server: the position it confirmed, when it was last seen (`null` for what never happened) and the capabilities the server declared (`[]` for none, and after every activation or revocation of its key). */
 export interface StoreChannelPresence {
   readonly placeId: ObjectId;
   readonly ackedSeq: number | null;
   readonly seenAt: Date | null;
+  readonly capabilities: readonly string[];
 }
 
 /** The reads and writes of the events of the stores: the registry and the counter in the group database, the channel (signal, presence and confirmed position) in the common one. Always bound to the point of sale. */
@@ -88,7 +89,7 @@ export interface StoreEventsRepository {
   openChannel(groupId: ObjectId, placeId: ObjectId, connection: StoreChannelConnection): Promise<number>;
   /** Clears the connection of the channel, but only when it is the one with this id (the generation is not touched): a newer connection stays. */
   releaseChannel(placeId: ObjectId, connectionId: string): Promise<void>;
-  /** Ends every connection of the point of sale: the generation is incremented and the connection cleared. The channel is not created when it is not there (a store that never connected has nothing to close). */
+  /** Ends every connection of the point of sale: the generation is incremented, the connection cleared and the capabilities the server declared forgotten (they belong to the key that ended: the next server declares them again). The channel is not created when it is not there (a store that never connected has nothing to close). */
   invalidateChannel(placeId: ObjectId): Promise<void>;
   /** The signal and the generation of some channels (at most a few hundred ids at a time); the ones that do not exist are not in the answer. */
   channelStates(placeIds: readonly ObjectId[]): Promise<StoreChannelState[]>;
@@ -176,8 +177,13 @@ export function createStoreEventsRepository(databases: Databases): StoreEventsRe
     },
 
     presences: async (placeIds) => {
-      const found = await bounded(() => channels().find({ _id: { $in: [...placeIds] } }, { projection: { ackedSeq: 1, seenAt: 1 }, limit: placeIds.length, ...options }).toArray());
-      return found.map((channel) => ({ placeId: channel['_id'] as ObjectId, ackedSeq: typeof channel['ackedSeq'] === 'number' ? channel['ackedSeq'] : null, seenAt: channel['seenAt'] instanceof Date ? channel['seenAt'] : null }));
+      const found = await bounded(() => channels().find({ _id: { $in: [...placeIds] } }, { projection: { ackedSeq: 1, seenAt: 1, capabilities: 1 }, limit: placeIds.length, ...options }).toArray());
+      return found.map((channel) => ({
+        placeId: channel['_id'] as ObjectId,
+        ackedSeq: typeof channel['ackedSeq'] === 'number' ? channel['ackedSeq'] : null,
+        seenAt: channel['seenAt'] instanceof Date ? channel['seenAt'] : null,
+        capabilities: Array.isArray(channel['capabilities']) ? (channel['capabilities'] as unknown[]).filter((capability): capability is string => typeof capability === 'string') : [],
+      }));
     },
 
     acknowledge: async (groupId, placeId, value, before, last, now) => {
@@ -216,7 +222,7 @@ export function createStoreEventsRepository(databases: Databases): StoreEventsRe
     },
 
     invalidateChannel: async (placeId) => {
-      await bounded(() => channels().updateOne({ _id: placeId }, { $inc: { generation: 1 }, $set: { connection: null } }, options));
+      await bounded(() => channels().updateOne({ _id: placeId }, { $inc: { generation: 1 }, $set: { connection: null, capabilities: [] } }, options));
     },
 
     channelStates: async (placeIds) => {

@@ -1,4 +1,4 @@
-import type { Document, ObjectId } from 'mongodb';
+import type { ClientSession, Document, ObjectId } from 'mongodb';
 import type { Databases } from '../../db/databases.ts';
 import { LIST_MAX_TIME_MS } from '../../shared/http/list.ts';
 import { bounded } from '../../shared/security/scope/bounded.ts';
@@ -11,8 +11,8 @@ import { either } from '../sales/sales.filters.ts';
 export const MAX_BILL_DOCUMENTS = 3;
 
 /**
- * The fields of a stored bill the integrators' read asks the database for, nothing else: the company (for the currency), the identity written by the new store (`floodCloud.key`, `billId`, `rev`, `savedAt`), the total, the lines with only the fields the projection of the lines uses, the amounts and
- * states of the payments, and what tells a split bill (the number of subtables, `separation`, `partition`, `groupsSeparation`, `table.partition.quantity`). No customer, operator, note, device, metadata or raw payment ever leaves the database through this read.
+ * The fields of a stored bill the integrators' read asks the database for, nothing else: the company (for the currency), the identity written by the new store (`floodCloud.key`, `billId`, `rev`, `savedAt`), the total, the lines with only the fields the projection of the lines uses, the amounts, the
+ * states and the `cloudPaymentId` of the payments (the one a payment of the cloud has once the till applied it), and what tells a split bill (the number of subtables, `separation`, `partition`, `groupsSeparation`, `table.partition.quantity`). No customer, operator, note, device, metadata or raw payment ever leaves the database through this read.
  */
 export const BILL_PROJECTION: Readonly<Record<string, 1 | Document>> = Object.freeze({
   companyId: 1,
@@ -30,6 +30,7 @@ export const BILL_PROJECTION: Readonly<Record<string, 1 | Document>> = Object.fr
   'products.menuParentId': 1,
   'products.variantParentId': 1,
   'payments.amount': 1,
+  'payments.cloudPaymentId': 1,
   'payments.metadata.status': 1,
   separation: 1,
   partition: 1,
@@ -47,9 +48,10 @@ export interface TableBillReader {
    * @param access The verified access to the group.
    * @param placeId The place.
    * @param tableId The id of the table.
+   * @param session The session of the transaction the read is part of (a payment reads the bill it decides on inside its transaction), none for a plain read.
    * @throws {AppError} `SERVICE_UNAVAILABLE` when the read exceeds its time limit.
    */
-  read(holder: ScopeHolder, access: GroupAccess, placeId: ObjectId, tableId: string): Promise<Document[]>;
+  read(holder: ScopeHolder, access: GroupAccess, placeId: ObjectId, tableId: string, session?: ClientSession): Promise<Document[]>;
 }
 
 /**
@@ -59,11 +61,11 @@ export interface TableBillReader {
  */
 export function createTableBillReader(databases: Databases): TableBillReader {
   return {
-    read: (holder, access, placeId, tableId) =>
+    read: (holder, access, placeId, tableId, session) =>
       bounded(() =>
         groupDatabaseFor(holder, access, databases)
           .collection('rooms')
-          .find({ placeId: either(placeId), 'table.originalTable.id': tableId }, { projection: { ...BILL_PROJECTION }, limit: MAX_BILL_DOCUMENTS, maxTimeMS: LIST_MAX_TIME_MS })
+          .find({ placeId: either(placeId), 'table.originalTable.id': tableId }, { projection: { ...BILL_PROJECTION }, limit: MAX_BILL_DOCUMENTS, maxTimeMS: LIST_MAX_TIME_MS, ...(session === undefined ? {} : { session }) })
           .toArray(),
       ),
   };

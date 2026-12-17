@@ -7,6 +7,7 @@ import { groupAccessFor } from '../../shared/security/scope/group-access.ts';
 import type { GroupAccess } from '../../shared/security/scope/group-access.ts';
 import type { GroupsRepository } from '../../shared/security/scope/groups.repository.ts';
 import type { IntegratorCaller, IntegratorPrincipal, ScopeHolder } from '../../shared/security/scope/principal.ts';
+import type { IntegratorPermission } from '../../shared/security/rbac/integrator-permissions.ts';
 import type { GrantResolver } from '../partner/resolve-grant.ts';
 import { createKeyOpener } from './table-qr.open.ts';
 import { genOf } from './table-qr.keys.repository.ts';
@@ -66,10 +67,11 @@ export interface TableQrResolver {
    *
    * @param principal The authenticated integrator.
    * @param code The code, any text.
+   * @param permission The permission the grant must give for the place of the code: `tableBills:read` (the default) for the read of a bill, `tablePayments:write` for a payment.
    * @returns The target of the code.
-   * @throws {AppError} As {@link TableQrResolver.resolve}.
+   * @throws {AppError} As {@link TableQrResolver.resolve}; `FORBIDDEN` when the permission is not one the integrator may ever have.
    */
-  resolveTarget(principal: IntegratorPrincipal, code: string): Promise<TableTarget>;
+  resolveTarget(principal: IntegratorPrincipal, code: string, permission?: IntegratorPermission): Promise<TableTarget>;
 }
 
 /** Collaborators of {@link createTableQrResolver}. */
@@ -95,7 +97,7 @@ export interface TableQrResolverDeps {
 export function createTableQrResolver(deps: TableQrResolverDeps): TableQrResolver {
   const { config, keys, places, grant, groups, rateLimiter, logger } = deps;
   const opener = config === null ? null : createKeyOpener({ config, keys, logger });
-  const resolveTarget = async (principal: IntegratorPrincipal, code: string): Promise<TableTarget> => {
+  const resolveTarget = async (principal: IntegratorPrincipal, code: string, permission: IntegratorPermission = 'tableBills:read'): Promise<TableTarget> => {
     if (config === null || opener === null) {
       throw new AppError('SERVICE_UNAVAILABLE');
     }
@@ -120,7 +122,7 @@ export function createTableQrResolver(deps: TableQrResolverDeps): TableQrResolve
     }
     let caller: IntegratorCaller;
     try {
-      caller = await grant(principal, { groupId: key.groupId, placeId: key.placeId, permission: 'tableBills:read' });
+      caller = await grant(principal, { groupId: key.groupId, placeId: key.placeId, permission });
     } catch (error) {
       if (error instanceof AppError && error.code === 'NOT_FOUND') {
         return miss(key);

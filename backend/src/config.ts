@@ -253,6 +253,16 @@ export interface Config {
   readonly rateLimitPartnerCodeMissPerIntegrator: number;
   /** Failed codes per minute for one QR key, counted only when the key exists (`RATE_LIMIT_PARTNER_CODE_MISS_PER_KID`), whoever sends them. */
   readonly rateLimitPartnerCodeMissPerKid: number;
+  /** Holds, confirmations and releases of table payments allowed to one integrator per minute, together (`RATE_LIMIT_TABLE_PAYMENTS_WRITE_PER_INTEGRATOR`): runs before the body is read. */
+  readonly rateLimitTablePaymentsWritePerIntegrator: number;
+  /** Holds one integrator may open in one point of sale per minute (`RATE_LIMIT_TABLE_PAYMENTS_PER_INTEGRATOR_PLACE`), taken by the service before the budget of the place. */
+  readonly rateLimitTablePaymentsPerIntegratorPlace: number;
+  /** Holds all the integrators together may open in one point of sale per minute (`RATE_LIMIT_TABLE_PAYMENTS_PER_PLACE`). */
+  readonly rateLimitTablePaymentsPerPlace: number;
+  /** Reads of the payments and of the bills of the tables one integrator may make per minute (`RATE_LIMIT_TABLE_PAYMENTS_READ_PER_INTEGRATOR`). */
+  readonly rateLimitTablePaymentsReadPerIntegrator: number;
+  /** Largest amount of one payment of a table in cents (`TABLE_PAYMENTS_MAX_AMOUNT_CENTS`, default 500000, that is 5000 EUR). */
+  readonly tablePaymentsMaxAmountCents: number;
   /** Creations, changes, key operations and grants of the integrators per minute allowed to one user (`RATE_LIMIT_INTEGRATOR_ADMIN_PER_USER`). */
   readonly rateLimitIntegratorAdminPerUser: number;
   /** Seconds between two writes of the usage counters of the public API (`PUBLIC_API_USAGE_FLUSH_SECONDS`). */
@@ -1301,6 +1311,11 @@ export function loadConfig(env: Env): Config {
   const rateLimitPartnerTokenPerIntegrator = readInteger(env, issues, 'RATE_LIMIT_PARTNER_TOKEN_PER_INTEGRATOR', 30, 1, 100000);
   const rateLimitPartnerCodeMissPerIntegrator = readInteger(env, issues, 'RATE_LIMIT_PARTNER_CODE_MISS_PER_INTEGRATOR', 600, 1, 1000000);
   const rateLimitPartnerCodeMissPerKid = readInteger(env, issues, 'RATE_LIMIT_PARTNER_CODE_MISS_PER_KID', 120, 1, 1000000);
+  const rateLimitTablePaymentsWritePerIntegrator = readInteger(env, issues, 'RATE_LIMIT_TABLE_PAYMENTS_WRITE_PER_INTEGRATOR', 120, 1, 1_000_000);
+  const rateLimitTablePaymentsPerIntegratorPlace = readInteger(env, issues, 'RATE_LIMIT_TABLE_PAYMENTS_PER_INTEGRATOR_PLACE', 60, 1, 1_000_000);
+  const rateLimitTablePaymentsPerPlace = readInteger(env, issues, 'RATE_LIMIT_TABLE_PAYMENTS_PER_PLACE', 240, 1, 1_000_000);
+  const rateLimitTablePaymentsReadPerIntegrator = readInteger(env, issues, 'RATE_LIMIT_TABLE_PAYMENTS_READ_PER_INTEGRATOR', 600, 1, 1_000_000);
+  const tablePaymentsMaxAmountCents = readInteger(env, issues, 'TABLE_PAYMENTS_MAX_AMOUNT_CENTS', 500_000, 100, 100_000_000);
   const rateLimitIntegratorAdminPerUser = readInteger(env, issues, 'RATE_LIMIT_INTEGRATOR_ADMIN_PER_USER', 20, 1, 100000);
   const publicApiUsageFlushSeconds = readInteger(env, issues, 'PUBLIC_API_USAGE_FLUSH_SECONDS', 30, 1, 3600);
   const warehouseResetBatchSize = readInteger(env, issues, 'WAREHOUSE_RESET_BATCH_SIZE', 200, 10, 1000);
@@ -1471,6 +1486,11 @@ export function loadConfig(env: Env): Config {
     rateLimitPartnerTokenPerIntegrator === undefined ||
     rateLimitPartnerCodeMissPerIntegrator === undefined ||
     rateLimitPartnerCodeMissPerKid === undefined ||
+    rateLimitTablePaymentsWritePerIntegrator === undefined ||
+    rateLimitTablePaymentsPerIntegratorPlace === undefined ||
+    rateLimitTablePaymentsPerPlace === undefined ||
+    rateLimitTablePaymentsReadPerIntegrator === undefined ||
+    tablePaymentsMaxAmountCents === undefined ||
     rateLimitIntegratorAdminPerUser === undefined ||
     publicApiUsageFlushSeconds === undefined ||
     warehouseResetBatchSize === undefined ||
@@ -1600,6 +1620,11 @@ export function loadConfig(env: Env): Config {
     rateLimitPartnerTokenPerIntegrator,
     rateLimitPartnerCodeMissPerIntegrator,
     rateLimitPartnerCodeMissPerKid,
+    rateLimitTablePaymentsWritePerIntegrator,
+    rateLimitTablePaymentsPerIntegratorPlace,
+    rateLimitTablePaymentsPerPlace,
+    rateLimitTablePaymentsReadPerIntegrator,
+    tablePaymentsMaxAmountCents,
     rateLimitIntegratorAdminPerUser,
     publicApiUsageFlushSeconds,
     warehouseResetBatchSize,
