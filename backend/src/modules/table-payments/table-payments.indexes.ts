@@ -20,11 +20,12 @@ export const TABLE_PAYMENTS_PROVIDER_INDEX: PaymentIndex = Object.freeze({
   options: Object.freeze({ name: 'integratorId_1_providerReference_1', unique: true as const, partialFilterExpression: Object.freeze({ providerReference: Object.freeze({ $type: 'string' }) }) }),
 });
 
-/** The supporting indexes: the payments of a bill that count, the reads of an integrator by the last change, and the holds that are still `held`. */
+/** The supporting indexes: the payments of a bill that count, the reads of an integrator by the last change, the payments of a point of sale by state (the till's list of the pending ones and the release of its holds) and the holds that are still `held`. */
 const SUPPORTING: readonly PaymentIndex[] = Object.freeze([
   Object.freeze({ key: Object.freeze({ ledgerId: 1 as const, status: 1 as const }), options: Object.freeze({ name: 'ledgerId_1_status_1' }) }),
   Object.freeze({ key: Object.freeze({ integratorId: 1 as const, placeId: 1 as const, updatedAt: 1 as const, _id: 1 as const }), options: Object.freeze({ name: 'integratorId_1_placeId_1_updatedAt_1__id_1' }) }),
   Object.freeze({ key: Object.freeze({ integratorId: 1 as const, placeId: 1 as const, status: 1 as const }), options: Object.freeze({ name: 'integratorId_1_placeId_1_status_1' }) }),
+  Object.freeze({ key: Object.freeze({ placeId: 1 as const, status: 1 as const, _id: 1 as const }), options: Object.freeze({ name: 'placeId_1_status_1__id_1' }) }),
   Object.freeze({ key: Object.freeze({ status: 1 as const, integratorId: 1 as const }), options: Object.freeze({ name: 'held_integratorId_1', partialFilterExpression: Object.freeze({ status: 'held' }) }) }),
 ]);
 

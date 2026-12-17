@@ -111,7 +111,7 @@ describe('database access cannot be bypassed outside src/db', () => {
       }
     }
     assert.deepEqual(importers, ['modules/mcp/mcp.tools.ts', 'modules/places/place-integrations.port.ts', 'modules/stats/stats-revalidation.ts',
-      'modules/table-payments/table-payments.release.ts',
+      'modules/table-payments/table-payments.gate.ts', 'modules/table-payments/table-payments.release.ts',
       'modules/table-payments/table-payments.service.ts', 'modules/table-qr/table-qr.resolver.ts', 'shared/jobs/job-access.ts']);
     assert.ok(reaches("import { groupAccessFor } from '../../shared/security/scope/group-access.ts';", 'group-access', 'groupAccessFor'));
     assert.ok(reaches("export * from './group-access.ts';", 'group-access', 'groupAccessFor'));

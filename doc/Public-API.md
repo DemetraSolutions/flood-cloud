@@ -1805,9 +1805,9 @@ Le ragioni si valutano **in quest'ordine** e vale la prima:
 | `billSplit` | il conto è diviso (sottotavoli, per persona o per parti) | il conto non si paga da qui: mostralo, se vuoi, in sola lettura |
 | `paid` | non resta nulla da pagare, **anche senza contare le trattenute attive** (un conto il cui resto è tutto trattenuto non è `paid`: le trattenute possono ancora essere annullate o scadere) | mostra «conto pagato» |
 | `placeOffline` | il server del locale non risponde da più di 2 minuti e mezzo | riprova più tardi: non c'è modo di sapere se il conto è cambiato |
-| `notAccepting` | il locale non ha attivato il pagamento dei conti dal tavolo | non proporre il pagamento: l'attivazione dipende dal software del locale |
+| `notAccepting` | il locale non ha attivato il pagamento dei conti dal tavolo (o lo ha disattivato) | non proporre il pagamento: **è il locale ad attivare i pagamenti dal tavolo**, dal proprio software, e può disattivarli; la lettura mostra il cambiamento |
 
-`acceptingPayments` è `true` solo per i locali che hanno attivato i pagamenti dal tavolo; non dedurlo dal locale o dall'ora, **leggi sempre il campo**. Finché un locale non li ha attivati, la lettura serve a mostrare il conto al cliente.
+`acceptingPayments` è `true` solo per i locali che hanno attivato i pagamenti dal tavolo e il cui server è raggiungibile; non dedurlo dal locale o dall'ora, **leggi sempre il campo**. Finché un locale non li ha attivati, la lettura serve a mostrare il conto al cliente. Se il locale disattiva i pagamenti, le tue trattenute non confermate vengono rilasciate (stato `released`); quelle già confermate restano e il locale le applica.
 
 #### `ETag` e righe
 - Ogni risposta con un conto leggibile ha un `ETag` che cambia a **ogni modifica del conto** da parte del locale (una riga aggiunta, un conto spostato su un altro tavolo o unito a un altro, il ricalcolo del servizio…). Uguale `ETag` = stesso conto, nessuna modifica.
@@ -1895,6 +1895,7 @@ Trattiene un importo del conto del tavolo a cui porta il codice. Il codice si ri
       "confirmedAt": null,
       "overdue": false,
       "outcome": null,
+      "delivered": false,
       "createdAt": "2026-12-17T10:15:30.000Z",
       "updatedAt": "2026-12-17T10:15:30.000Z"
   } }
@@ -1944,7 +1945,7 @@ Annulla una trattenuta **non confermata**: l'importo torna subito disponibile su
   { "data": [ { "id": "6571a4f3c2b8e90012ab5001", "placeId": "665f1c2e9b1d4a0012ab34c3", "reference": "pay-2026-000123", "billRef": "Q3m0n2gqkq9bYb3m1l0Z8A",
                 "status": "confirmed", "amountCents": 1000, "tipCents": 100, "lines": [],
                 "holdExpiresAt": "2026-12-17T10:20:30.000Z", "method": "electronic", "providerReference": "PSP-8f3a21c",
-                "confirmedAt": "2026-12-17T10:17:02.000Z", "overdue": false, "outcome": null,
+                "confirmedAt": "2026-12-17T10:17:02.000Z", "overdue": false, "outcome": null, "delivered": false,
                 "createdAt": "2026-12-17T10:15:30.000Z", "updatedAt": "2026-12-17T10:17:02.000Z" } ],
     "page": { "limit": 20, "next": null } }
   ```
@@ -1963,8 +1964,9 @@ Annulla una trattenuta **non confermata**: l'importo torna subito disponibile su
 | `lines` | `[{ lineId, quantity, amountCents }]` delle righe pagate, `[]` per un pagamento per importo |
 | `holdExpiresAt` | quando scade la trattenuta (ISO 8601, UTC) |
 | `method`, `providerReference`, `confirmedAt` | come hai dichiarato l'incasso; `null` finché non confermi |
-| `overdue` | `true` se il pagamento è confermato da più di 10 minuti e il locale non ha ancora risposto: contatta il locale; se non verrà applicato, rimborsa |
-| `outcome` | l'esito del locale, `{ status, reason, at }`; `null` finché il locale non risponde |
+| `overdue` | `true` se il pagamento è confermato da più di 10 minuti e il locale non ha ancora risposto: contatta il locale; se non verrà applicato, rimborsa. Un pagamento con un esito non è mai `overdue` |
+| `delivered` | `true` quando il software del locale ha **letto** il pagamento confermato: sa che c'è e lo sta per applicare. `false` finché non lo legge (e per i pagamenti non confermati). Non è l'esito: attendi sempre `outcome` |
+| `outcome` | l'esito del locale, `{ status, reason, at }` (`at`: ISO 8601, UTC); `null` finché il locale non risponde. `reason` è `null` se `applied` |
 | `createdAt`, `updatedAt` | ISO 8601, UTC |
 
 | `status` | Significato | Che cosa fare |
@@ -1976,7 +1978,18 @@ Annulla una trattenuta **non confermata**: l'importo torna subito disponibile su
 | `released` | trattenuta annullata (da te o da Flood) | niente da rimborsare se non hai incassato |
 | `expired` | la trattenuta è scaduta senza conferma | se hai già incassato, prova a confermare (sopra) altrimenti **rimborsa** |
 
-Flood rilascia da sola le tue trattenute non confermate (stato `released`) se il tuo accesso viene sospeso o revocato, o se un'attività revoca o riduce il tuo consenso: i pagamenti già confermati non si toccano. L'esito del locale (`applied` e `rejected`) è comunicato con l'aggiornamento del software del locale che gestisce i pagamenti dal tavolo: fino ad allora i pagamenti restano `confirmed` e, dopo 10 minuti, `overdue`.
+Flood rilascia da sola le tue trattenute non confermate (stato `released`) se il tuo accesso viene sospeso o revocato, se un'attività revoca o riduce il tuo consenso, o se il locale disattiva i pagamenti dal tavolo: i pagamenti già confermati non si toccano. Il locale **applica** il pagamento confermato al conto del tavolo e te lo comunica con l'**esito**: `applied` o `rejected`. Finché non risponde il pagamento resta `confirmed` e, dopo 10 minuti, `overdue`: per conoscere l'esito rileggi il pagamento con `GET` (o con l'elenco).
+
+**Esito `applied`.** Il locale ha registrato il pagamento (importo e mancia) sul conto: rileggendo il conto, `paidCents` lo comprende. **Esito `rejected`.** Il locale non ha potuto applicarlo e **tu devi rimborsare il cliente**; il pagamento non conta più nel conto, quindi l'importo e le righe tornano pagabili. `outcome.reason` dice perché:
+
+| `outcome.reason` | Significato |
+|---|---|
+| `billClosed` | il conto è stato chiuso nel frattempo |
+| `billSplit` | il conto è stato diviso e il pagamento non si può applicare |
+| `linesChanged` | le righe pagate non ci sono più (spostate, unite o tolte) |
+| `notApplicable` | un altro motivo impedisce al locale di applicarlo |
+
+Un pagamento `applied` o `rejected` è definitivo: l'esito non cambia più.
 
 **Se il conto cambia dopo che hai confermato.** Se il conto cambia dopo la tua conferma e il pagamento eccede ciò che resta da pagare, il locale lo applica comunque e gestisce la differenza al suo interno: non è un errore per te.
 

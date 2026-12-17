@@ -4,6 +4,7 @@ import { ObjectId } from 'mongodb';
 import type { Document } from 'mongodb';
 import { createTablePaymentsService } from '../../src/modules/table-payments/table-payments.service.ts';
 import type { TablePaymentsServiceDeps } from '../../src/modules/table-payments/table-payments.service.ts';
+import { createPlaceGateCloser } from '../../src/modules/table-payments/table-payments.gate.ts';
 import { createHeldReleaser } from '../../src/modules/table-payments/table-payments.release.ts';
 import type { TablePaymentRefsRepository, TablePaymentsRepository } from '../../src/modules/table-payments/table-payments.repository.ts';
 import type { StoredPayment } from '../../src/modules/table-payments/table-payments.types.ts';
@@ -37,6 +38,14 @@ const repo = (over: Partial<TablePaymentsRepository> = {}): TablePaymentsReposit
   findOne: async () => null,
   list: async () => [],
   heldOf: async () => [],
+  passGate: async () => true,
+  setGate: async () => undefined,
+  closeGate: async () => undefined,
+  findInPlace: async () => null,
+  findManyInPlace: async () => [],
+  pending: async () => [],
+  staleLedgers: async () => [],
+  markDelivered: async () => undefined,
   ...over,
 });
 const build = (over: Partial<TablePaymentsServiceDeps> = {}) =>
@@ -49,7 +58,7 @@ const build = (over: Partial<TablePaymentsServiceDeps> = {}) =>
     integrators: { findById: async () => ({ name: 'Pay Co' }) } as never,
     payments: repo(),
     refs: refsOf({ find: async () => ({ id: new ObjectId(), groupId, placeId, integratorId }) }),
-    store: async () => ({ online: true, acceptsTablePayments: true }),
+    store: async () => ({ online: true, acceptsTablePayments: true, keyId: new ObjectId() }),
     announcer: { announce: async () => undefined },
     paymentIndexes: { ensure: async () => true },
     eventIndexes: { ensure: async () => true },
@@ -163,5 +172,25 @@ describe('the release of the holds of an integrator that lost its access', () =>
     await make({ transactions, payments: repo({ heldOf: async () => queue.shift()!, findOne: async (_h, _a, id) => current.get(id.toHexString())! }) })(groupId, null);
     assert.deepEqual(done, [`tablePayment.released:${a.id.toHexString()}`]);
     assert.deepEqual(heard, [7, 7, 7]);
+  });
+});
+
+describe('the closing of the payments of a place whose store key ended', () => {
+  const groups = { findAccess: async (id: ObjectId) => ({ availability: 'available', group: { _id: id, dataCluster: 'cluster0' } }), resolveCluster: () => 'cluster0' } as never;
+  const make = (over: Record<string, unknown> = {}, logged: unknown[][] = []) => createPlaceGateCloser({ groups, payments: { closeGate: async () => undefined }, release: async () => undefined, logger: { error: (...args: unknown[]) => void logged.push(args) } as never, now: () => NOW, ...over } as never);
+
+  it('closes the gate and then releases the holds of the place, and does nothing for a group that is gone', async () => {
+    const calls: unknown[][] = [];
+    await make({ payments: { closeGate: async (_h: unknown, _a: unknown, p: ObjectId, at: Date) => void calls.push(['close', p, at]) }, release: async (...args: unknown[]) => void calls.push(['release', ...args]) })(groupId, placeId);
+    assert.deepEqual(calls, [['close', placeId, new Date(NOW)], ['release', groupId, null, placeId]]);
+    const none: unknown[][] = [];
+    await make({ groups: { findAccess: async () => null, resolveCluster: () => 'cluster0' }, payments: { closeGate: async () => void none.push([]) } })(groupId, placeId);
+    assert.deepEqual(none, []);
+  });
+
+  it('never rejects: a failure is logged with the name of the error only', async () => {
+    const logged: unknown[][] = [];
+    await make({ release: async () => { throw Object.assign(new Error('secret'), { name: 'MongoServerError' }); } }, logged)(groupId, placeId);
+    assert.deepEqual(logged.map((entry) => entry[1]), [{ placeId: placeId.toHexString(), errorName: 'MongoServerError' }]);
   });
 });

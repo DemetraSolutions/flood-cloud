@@ -1,4 +1,5 @@
-import type { ChangeStream, Document, ObjectId } from 'mongodb';
+import { ObjectId } from 'mongodb';
+import type { ChangeStream, ClientSession, Document } from 'mongodb';
 import type { Databases } from '../../db/databases.ts';
 import { LIST_MAX_TIME_MS } from '../../shared/http/list.ts';
 import { bounded } from '../../shared/security/scope/bounded.ts';
@@ -48,6 +49,8 @@ export interface StoreChannelPresence {
   readonly ackedSeq: number | null;
   readonly seenAt: Date | null;
   readonly capabilities: readonly string[];
+  /** The store key that declared the capabilities (`null` for none): they count only while it is the active key of the place. */
+  readonly capabilityKeyId: ObjectId | null;
 }
 
 /** The reads and writes of the events of the stores: the registry and the counter in the group database, the channel (signal, presence and confirmed position) in the common one. Always bound to the point of sale. */
@@ -91,6 +94,23 @@ export interface StoreEventsRepository {
   releaseChannel(placeId: ObjectId, connectionId: string): Promise<void>;
   /** Ends every connection of the point of sale: the generation is incremented, the connection cleared and the capabilities the server declared forgotten (they belong to the key that ended: the next server declares them again). The channel is not created when it is not there (a store that never connected has nothing to close). */
   invalidateChannel(placeId: ObjectId): Promise<void>;
+  /**
+   * Declares or withdraws a capability of the server of a point of sale, in one atomic write (the channel is created when it is not there). Idempotent: declaring what is declared, or withdrawing what is not, changes nothing.
+   *
+   * @param groupId The group, written when the channel is created.
+   * @param placeId The point of sale.
+   * @param capability The capability.
+   * @param enabled `true` to declare it, `false` to withdraw it.
+   * @param keyId The store key that declares or withdraws it: the capabilities are bound to it, and count only while it is the active key of the place.
+   */
+  setCapability(groupId: ObjectId, placeId: ObjectId, capability: string, enabled: boolean, keyId: ObjectId): Promise<void>;
+  /**
+   * Forgets every capability of the server of a point of sale: they belong to the key that declared them, so every activation of a new key starts without any. The channel is not created when it is not there (nothing was declared).
+   *
+   * @param placeId The point of sale.
+   * @param session The transaction of the activation, so the key and the reset are one decision.
+   */
+  resetCapabilities(placeId: ObjectId, session: ClientSession): Promise<void>;
   /** The signal and the generation of some channels (at most a few hundred ids at a time); the ones that do not exist are not in the answer. */
   channelStates(placeIds: readonly ObjectId[]): Promise<StoreChannelState[]>;
   /** Opens a change stream on the channels, filtered by the server to the inserts and replacements and to the updates of `lastSeq` or `generation`, projected to what a stream needs (the resume token is kept by the driver, never used here). */
@@ -177,11 +197,12 @@ export function createStoreEventsRepository(databases: Databases): StoreEventsRe
     },
 
     presences: async (placeIds) => {
-      const found = await bounded(() => channels().find({ _id: { $in: [...placeIds] } }, { projection: { ackedSeq: 1, seenAt: 1, capabilities: 1 }, limit: placeIds.length, ...options }).toArray());
+      const found = await bounded(() => channels().find({ _id: { $in: [...placeIds] } }, { projection: { ackedSeq: 1, seenAt: 1, capabilities: 1, capabilityKeyId: 1 }, limit: placeIds.length, ...options }).toArray());
       return found.map((channel) => ({
         placeId: channel['_id'] as ObjectId,
         ackedSeq: typeof channel['ackedSeq'] === 'number' ? channel['ackedSeq'] : null,
         seenAt: channel['seenAt'] instanceof Date ? channel['seenAt'] : null,
+        capabilityKeyId: channel['capabilityKeyId'] instanceof ObjectId ? channel['capabilityKeyId'] : null,
         capabilities: Array.isArray(channel['capabilities']) ? (channel['capabilities'] as unknown[]).filter((capability): capability is string => typeof capability === 'string') : [],
       }));
     },
@@ -222,7 +243,16 @@ export function createStoreEventsRepository(databases: Databases): StoreEventsRe
     },
 
     invalidateChannel: async (placeId) => {
-      await bounded(() => channels().updateOne({ _id: placeId }, { $inc: { generation: 1 }, $set: { connection: null, capabilities: [] } }, options));
+      await bounded(() => channels().updateOne({ _id: placeId }, { $inc: { generation: 1 }, $set: { connection: null, capabilities: [], capabilityKeyId: null } }, options));
+    },
+
+    setCapability: async (groupId, placeId, capability, enabled, keyId) => {
+      const change: Document = enabled ? { $addToSet: { capabilities: capability }, $set: { capabilityKeyId: keyId }, $setOnInsert: { groupId } } : { $pull: { capabilities: capability }, $set: { capabilityKeyId: keyId }, $setOnInsert: { groupId } };
+      await bounded(() => channels().updateOne({ _id: placeId }, change, { upsert: true, ...options }));
+    },
+
+    resetCapabilities: async (placeId, session) => {
+      await channels().updateOne({ _id: placeId }, { $set: { capabilities: [], capabilityKeyId: null } }, { session, ...options });
     },
 
     channelStates: async (placeIds) => {

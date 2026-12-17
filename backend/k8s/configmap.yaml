@@ -130,6 +130,7 @@ data:
   STORE_METRICS_INTERVAL_MS: ""
   # Table reservations writes per minute per store key (default 120)
   RATE_LIMIT_STORE_TABLE_RESERVATIONS_WRITE_PER_STORE: ""
+  RATE_LIMIT_STORE_TABLE_PAYMENTS_WRITE_PER_STORE: ""
   # Invoices per minute per store key (default 60) and the daily count of invoices of a key that raises an alert (default 500)
   RATE_LIMIT_STORE_INVOICES_PER_STORE: ""
   STORE_INVOICE_ALERT_PER_DAY: ""

@@ -2,7 +2,7 @@ import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { ObjectId } from 'mongodb';
 import { aliveHolds, inGrace, isAlive, isOverdue, isStale, ledgerFactsOf } from '../../src/modules/table-payments/table-payments.ledger.ts';
-import { checkAmounts, planConfirmation, planHold, planRehold, unitsAmount } from '../../src/modules/table-payments/table-payments.plan.ts';
+import { checkAmounts, planConfirmation, planHold, planOutcome, planRehold, unitsAmount } from '../../src/modules/table-payments/table-payments.plan.ts';
 import { toStorePaymentView, toTablePaymentView } from '../../src/modules/table-payments/table-payments.mapper.ts';
 import { GRACE_MS, HOLD_MS, OVERDUE_MS, ledgerIdOf } from '../../src/modules/table-payments/table-payments.types.ts';
 import type { StoredPayment } from '../../src/modules/table-payments/table-payments.types.ts';
@@ -202,5 +202,37 @@ describe('the plan of a hold again', () => {
     assert.deepEqual(refused(bill(), request({ lines: [{ lineId: 'z', quantity: 1 }] })), [409, 'lines.0.lineId', 'linesUnavailable']);
     assert.deepEqual(refused(bill({ lines: [line('a', 1, 100, { selectable: false })] }), request({ lines: [{ lineId: 'a', quantity: 1 }] })), [409, 'lines.0.lineId', 'linesUnavailable']);
     assert.deepEqual(refused(bill({ lines: [line('a', 3, 3000, { heldQuantity: 2 })] }), request({ lines })), [409, 'lines.0.lineId', 'linesUnavailable']);
+  });
+});
+
+describe('the plan of an outcome', () => {
+  const applied = { status: 'applied' as const, reason: null, at: new Date(NOW) };
+  const rejected = { status: 'rejected' as const, reason: 'billClosed' as const, at: new Date(NOW) };
+
+  it('sets the outcome of a confirmed payment', () => {
+    assert.deepEqual(planOutcome({ status: 'confirmed', outcome: null }, { status: 'applied', reason: null }), { kind: 'set' });
+    assert.deepEqual(planOutcome({ status: 'confirmed', outcome: null }, { status: 'rejected', reason: 'billSplit' }), { kind: 'set' });
+  });
+
+  it('repeats the same outcome with the same reason and refuses any other', () => {
+    assert.deepEqual(planOutcome({ status: 'applied', outcome: applied }, { status: 'applied', reason: null }), { kind: 'repeat' });
+    assert.deepEqual(planOutcome({ status: 'rejected', outcome: rejected }, { status: 'rejected', reason: 'billClosed' }), { kind: 'repeat' });
+    const refused = { kind: 'refused', refusal: { status: 409, field: 'status', issue: 'outcomeAlreadySet' } };
+    assert.deepEqual(planOutcome({ status: 'rejected', outcome: rejected }, { status: 'rejected', reason: 'billSplit' }), refused);
+    assert.deepEqual(planOutcome({ status: 'rejected', outcome: rejected }, { status: 'applied', reason: null }), refused);
+    assert.deepEqual(planOutcome({ status: 'applied', outcome: applied }, { status: 'rejected', reason: 'billClosed' }), refused);
+  });
+
+  it('refuses a payment that was never collected', () => {
+    for (const status of ['held', 'released', 'expired'] as const) {
+      assert.deepEqual(planOutcome({ status, outcome: null }, { status: 'applied', reason: null }), { kind: 'refused', refusal: { status: 409, field: 'status', issue: 'notConfirmed' } });
+    }
+  });
+
+  it('shows a delivered payment as delivered to the integrator, and a payment stored before delivery existed as not', () => {
+    assert.equal(toTablePaymentView(payment({ status: 'confirmed', deliveredAt: new Date(NOW) }), NOW).delivered, true);
+    assert.equal(toTablePaymentView(payment({ status: 'confirmed', deliveredAt: null }), NOW).delivered, false);
+    assert.equal(toTablePaymentView(payment({ status: 'confirmed' }), NOW).delivered, false);
+    assert.equal('delivered' in toStorePaymentView(payment(), NOW), false);
   });
 });

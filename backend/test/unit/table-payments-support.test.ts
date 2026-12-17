@@ -38,6 +38,7 @@ describe('the indexes of the payments of the tables', () => {
       ['table_payments', 'ledgerId_1_status_1'],
       ['table_payments', 'integratorId_1_placeId_1_updatedAt_1__id_1'],
       ['table_payments', 'integratorId_1_placeId_1_status_1'],
+      ['table_payments', 'placeId_1_status_1__id_1'],
       ['table_payments', 'held_integratorId_1'],
     ]);
     assert.deepEqual(calls[1]![2], { name: 'integratorId_1_providerReference_1', unique: true, partialFilterExpression: { providerReference: { $type: 'string' } } });
@@ -69,12 +70,12 @@ describe('the indexes of the payments of the tables', () => {
     assert.equal(await guard.ensure(principal, access), false);
     now += 1;
     assert.equal(await guard.ensure(principal, access), false);
-    assert.equal(calls.length, 6);
+    assert.equal(calls.length, 7);
     fail = false;
     now += TABLE_PAYMENTS_INDEX_RETRY_MS;
     assert.equal(await guard.ensure(principal, access), true);
     assert.equal(await guard.ensure(principal, access), true);
-    assert.equal(calls.length, 12);
+    assert.equal(calls.length, 14);
     assert.equal(await createTablePaymentsIndexGuard(databases, memoryLogger().logger).ensure(principal, access), true, 'the clock defaults to the system one');
     const closed = createTablePaymentsIndexGuard({ group: () => { throw Object.assign(new Error('secret message'), { name: 'MongoNotConnectedError' }); } } as never, memoryLogger().logger, () => now);
     assert.equal(await closed.ensure(principal, access), false);
@@ -127,12 +128,16 @@ describe('the identity of a stored bill', () => {
 });
 
 describe('the readiness of the store', () => {
-  it('is online by the channel and accepts payments only when the presence declares the capability', async () => {
-    const channel = (online: boolean, capabilities: string[] | null) => async () => ({ channel: { online }, presence: capabilities === null ? null : { capabilities } }) as never;
+  it('is online by the channel and accepts payments only when the active key is the one that declared the capability', async () => {
+    const key = new ObjectId();
+    const channel = (online: boolean, capabilities: string[] | null, capabilityKeyId: ObjectId | null, keyId: ObjectId | null) => async () => ({ channel: { online }, presence: capabilities === null ? undefined : { capabilities, capabilityKeyId }, keyId }) as never;
     const ask = (reader: ReturnType<typeof channel>) => createStoreReadiness(reader as never)({} as never, new ObjectId());
-    assert.deepEqual(await ask(channel(true, ['tablePayments'])), { online: true, acceptsTablePayments: true });
-    assert.deepEqual(await ask(channel(true, ['other'])), { online: true, acceptsTablePayments: false });
-    assert.deepEqual(await ask(channel(false, null)), { online: false, acceptsTablePayments: false });
+    assert.deepEqual(await ask(channel(true, ['tablePayments'], key, key)), { online: true, acceptsTablePayments: true, keyId: key });
+    assert.deepEqual(await ask(channel(true, ['other'], key, key)), { online: true, acceptsTablePayments: false, keyId: key });
+    assert.deepEqual(await ask(channel(false, null, null, key)), { online: false, acceptsTablePayments: false, keyId: key });
+    assert.deepEqual(await ask(channel(true, ['tablePayments'], key, null)), { online: true, acceptsTablePayments: false, keyId: null });
+    assert.deepEqual(await ask(channel(true, ['tablePayments'], null, key)), { online: true, acceptsTablePayments: false, keyId: key });
+    assert.deepEqual(await ask(channel(true, ['tablePayments'], new ObjectId(), key)), { online: true, acceptsTablePayments: false, keyId: key });
   });
 });
 

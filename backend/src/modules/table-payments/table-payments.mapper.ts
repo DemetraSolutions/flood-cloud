@@ -27,6 +27,8 @@ export interface TablePaymentView {
   readonly overdue: boolean;
   /** The outcome the till reported (`applied` or `rejected`, with the reason of a refusal), `null` while it did not. */
   readonly outcome: { readonly status: 'applied' | 'rejected'; readonly reason: string | null; readonly at: string } | null;
+  /** `true` once the server of the point of sale read the confirmed payment (the first read of it, by its id, in the list of the pending ones or in the current state of an event). */
+  readonly delivered: boolean;
   readonly createdAt: string;
   readonly updatedAt: string;
 }
@@ -53,6 +55,7 @@ export function toTablePaymentView(payment: StoredPayment, nowMs: number): Table
     confirmedAt: payment.confirmedAt === null ? null : payment.confirmedAt.toISOString(),
     overdue: isOverdue(payment, nowMs),
     outcome: payment.outcome === null ? null : { status: payment.outcome.status, reason: payment.outcome.reason, at: payment.outcome.at.toISOString() },
+    delivered: payment.deliveredAt instanceof Date,
     createdAt: payment.createdAt.toISOString(),
     updatedAt: payment.updatedAt.toISOString(),
   };

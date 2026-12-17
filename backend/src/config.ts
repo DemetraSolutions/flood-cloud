@@ -185,6 +185,8 @@ export interface Config {
   readonly rateLimitStoreIntegrationOrdersWritePerStore: number;
   /** Writes of the table reservations (the write and the deletion of one) allowed to a store key per minute (`RATE_LIMIT_STORE_TABLE_RESERVATIONS_WRITE_PER_STORE`): the point of sale sends one after every change. */
   readonly rateLimitStoreTableReservationsWritePerStore: number;
+  /** Writes of the payments of the tables (the declaration of the capability, the outcome of a payment) allowed to a store key per minute (`RATE_LIMIT_STORE_TABLE_PAYMENTS_WRITE_PER_STORE`): the till reports one outcome per payment. */
+  readonly rateLimitStoreTablePaymentsWritePerStore: number;
   /** Openings of the events stream (`GET /v1/store-context/events/stream`) allowed to a store key per minute (`RATE_LIMIT_STORE_STREAM_PER_STORE`). */
   readonly rateLimitStoreStreamPerStore: number;
   /** Events streams one instance of the server keeps open at the same time, the ones being opened included (`STORE_STREAM_MAX_PER_INSTANCE`): beyond it a new stream is refused with `503 BUSY`. */
@@ -1277,6 +1279,7 @@ export function loadConfig(env: Env): Config {
   const rateLimitStoreWarehouseWritePerStore = readInteger(env, issues, 'RATE_LIMIT_STORE_WAREHOUSE_WRITE_PER_STORE', 120, 1, 1_000_000);
   const rateLimitStoreIntegrationOrdersWritePerStore = readInteger(env, issues, 'RATE_LIMIT_STORE_INTEGRATION_ORDERS_WRITE_PER_STORE', 300, 1, 1_000_000);
   const rateLimitStoreTableReservationsWritePerStore = readInteger(env, issues, 'RATE_LIMIT_STORE_TABLE_RESERVATIONS_WRITE_PER_STORE', 120, 1, 1_000_000);
+  const rateLimitStoreTablePaymentsWritePerStore = readInteger(env, issues, 'RATE_LIMIT_STORE_TABLE_PAYMENTS_WRITE_PER_STORE', 120, 1, 1_000_000);
   const rateLimitStoreStreamPerStore = readInteger(env, issues, 'RATE_LIMIT_STORE_STREAM_PER_STORE', 10, 1, 1_000_000);
   const storeStreamMaxPerInstance = readInteger(env, issues, 'STORE_STREAM_MAX_PER_INSTANCE', 2000, 1, 100_000);
   const storeMetricsIntervalMs = readInteger(env, issues, 'STORE_METRICS_INTERVAL_MS', 60_000, 1000, 3_600_000);
@@ -1452,6 +1455,7 @@ export function loadConfig(env: Env): Config {
     rateLimitStoreWarehouseWritePerStore === undefined ||
     rateLimitStoreIntegrationOrdersWritePerStore === undefined ||
     rateLimitStoreTableReservationsWritePerStore === undefined ||
+    rateLimitStoreTablePaymentsWritePerStore === undefined ||
     rateLimitStoreStreamPerStore === undefined ||
     storeStreamMaxPerInstance === undefined ||
     storeMetricsIntervalMs === undefined ||
@@ -1586,6 +1590,7 @@ export function loadConfig(env: Env): Config {
     rateLimitStoreWarehouseWritePerStore,
     rateLimitStoreIntegrationOrdersWritePerStore,
     rateLimitStoreTableReservationsWritePerStore,
+    rateLimitStoreTablePaymentsWritePerStore,
     rateLimitStoreStreamPerStore,
     storeStreamMaxPerInstance,
     storeMetricsIntervalMs,

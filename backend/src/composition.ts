@@ -452,6 +452,12 @@ import { createRoomsLogController } from './modules/rooms-log/rooms-log.controll
 import { createRoomsLogRepository } from './modules/rooms-log/rooms-log.repository.ts';
 import { createRoomsLogRoutes } from './modules/rooms-log/rooms-log.routes.ts';
 import { createRoomsLogService } from './modules/rooms-log/rooms-log.service.ts';
+import { createStoreTablePaymentsController } from './modules/store-table-payments/store-table-payments.controller.ts';
+import { createStoreTablePaymentsRoutes } from './modules/store-table-payments/store-table-payments.routes.ts';
+import { createStoreTablePaymentsService } from './modules/store-table-payments/store-table-payments.service.ts';
+import { createPlaceGateCloser } from './modules/table-payments/table-payments.gate.ts';
+import { createSettler } from './modules/table-payments/table-payments.settle.ts';
+import { createPaymentTransactions } from './modules/table-payments/table-payments.tx.ts';
 import { createStoreTableReservationsController } from './modules/store-table-reservations/store-table-reservations.controller.ts';
 import { createStoreTableReservationsRoutes } from './modules/store-table-reservations/store-table-reservations.routes.ts';
 import { createStoreTableReservationsService } from './modules/store-table-reservations/store-table-reservations.service.ts';
@@ -709,7 +715,7 @@ export function createBackofficeModules(deps: BackofficeDeps): BackofficeModules
   const storeKeysRepository = createStoreKeysRepository(databases);
   // The registry of events of the stores (step OP1) and the streams that tell their servers to read it (step OP2): the revocation of a key closes the streams of its place on every instance.
   const storeMetrics = createStoreEventsMetrics({ now });
-  const storeEvents = createStoreEventsService({ databases, logger, now, metrics: storeMetrics });
+  const storeEvents = createStoreEventsService({ databases, logger, now, metrics: storeMetrics, paymentIndexes: tracked(createTablePaymentsIndexGuard(databases, logger, now)) });
   const storeStream = createStoreStreamHub({
     repository: createStoreEventsRepository(databases),
     keys: storeKeysRepository,
@@ -723,8 +729,14 @@ export function createBackofficeModules(deps: BackofficeDeps): BackofficeModules
     ...deps.storeStream,
   });
   const storeMetricsReporter = createStoreEventsMetricsReporter({ metrics: storeMetrics, connections: storeStream.connections, logger, intervalMs: config.storeMetricsIntervalMs });
+  // The payments of the tables of a place whose store key ends (step PG5): the gate of the holds is closed and the holds released; also what the payments of the store use.
+  const storeTablePaymentsEventIndexes = tracked(createStoreEventsIndexGuard(databases, logger, now));
+  const storeTablePaymentsRepository = createTablePaymentsRepository(databases);
+  const storeTablePaymentsTransactions = createPaymentTransactions(databases, storeEvents);
+  const storeTablePaymentsRelease = createHeldReleaser({ databases, groups, payments: storeTablePaymentsRepository, announcer: storeEvents, eventIndexes: storeTablePaymentsEventIndexes, now, transactions: storeTablePaymentsTransactions });
   const storeKeysService = createStoreKeysService({
     repository: storeKeysRepository,
+    ended: createPlaceGateCloser({ groups, payments: storeTablePaymentsRepository, release: storeTablePaymentsRelease, logger, now }),
     state: storeKeysState,
     activityLog,
     channels: storeEvents,
@@ -1056,6 +1068,18 @@ export function createBackofficeModules(deps: BackofficeDeps): BackofficeModules
   const posRecordIndexes = tracked(createPosRecordIndexGuard(databases, logger, now));
   // One guard of the indexes of the table reservations for the reads of the backoffice and the writes of the stores: a group is checked once per process, not once per module.
   const tableReservationsIndexes = tracked(createTableReservationsIndexGuard(databases, logger, now));
+  // The payments of the tables for the server of a point of sale (step PG5): its capability, the pending payments and the outcome it reports; the lazy expiry and the release of the holds are the ones of the partner surface.
+  const storeTablePayments = createStoreTablePaymentsService({
+    payments: storeTablePaymentsRepository,
+    events: createStoreEventsRepository(databases),
+    settler: createSettler({ payments: storeTablePaymentsRepository, transactions: storeTablePaymentsTransactions, eventIndexes: storeTablePaymentsEventIndexes, logger, now }),
+    transactions: storeTablePaymentsTransactions,
+    release: storeTablePaymentsRelease,
+    eventIndexes: storeTablePaymentsEventIndexes,
+    paymentIndexes: tracked(createTablePaymentsIndexGuard(databases, logger, now)),
+    logger,
+    now,
+  });
   // The calendar and the appointments (the calendar module): the indexes of the events by place and start, of the operators and the expiry of the locks, created in the background once per group and process.
   const calendarIndexes = tracked(createCalendarIndexGuard(databases, logger, now));
   const storeDocuments = createStoreDocumentsController(createStoreDocumentsService({ credit: documentsCreditService, now }));
@@ -1243,6 +1267,8 @@ export function createBackofficeModules(deps: BackofficeDeps): BackofficeModules
       ...createStoreIntegrationOrdersRoutes(createStoreIntegrationOrdersController(createStoreIntegrationOrdersService({ databases, indexes: tracked(createIntegrationOrdersIndexGuard(databases, logger, now)), now })), rules.storeIntegrationOrdersWritePerStore),
       // The table reservations of the server of a point of sale (step PT2): write, read and delete by `timestampId`; no operator, no feature, a write budget of its own.
       ...createStoreTableReservationsRoutes(createStoreTableReservationsController(createStoreTableReservationsService({ databases, indexes: tableReservationsIndexes, now })), rules.storeTableReservationsWritePerStore),
+      // The payments of the tables for the server of a point of sale (step PG5): capability, pending payments, one payment and its outcome; no operator, no feature, a write budget of its own.
+      ...createStoreTablePaymentsRoutes(createStoreTablePaymentsController(storeTablePayments), rules.storeTablePaymentsWritePerStore),
       // The registry of events of the server of a point of sale (step OP1): read the numbered events with the current state of their resources, and read and confirm the position; no budget of its own. The stream that tells it when to read (step OP2) has one per key.
       ...createStoreEventsRoutes(createStoreEventsController(storeEvents, storeStream), rules.storeStreamPerStore),
       ...createTobaccosRoutes(tobaccos, rules, idempotency),

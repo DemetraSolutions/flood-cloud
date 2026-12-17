@@ -124,8 +124,10 @@ export interface StoreKeysServiceDeps {
   readonly activityLog: ActivityLog;
   /** Ends the event streams of a point of sale on every instance (it never rejects): called, and waited for, after a key is revoked or replaced. */
   readonly channels: Pick<StoreEventsService, 'invalidate'>;
-  /** The presence of the server of a place (when it was seen, the position it confirmed): the channel of the status. */
-  readonly events: Pick<StoreEventsRepository, 'presences'>;
+  /** Closes the payments of the tables of a point of sale whose key ended (the gate of the holds, the holds themselves): called, and waited for, after the streams are closed. It never rejects. */
+  readonly ended: (groupId: ObjectId, placeId: ObjectId) => Promise<void>;
+  /** The channel of the server of a place: its presence for the status (when it was seen, the position it confirmed), and the capabilities it declared, which every activation forgets in the transaction that stores the new key. */
+  readonly events: Pick<StoreEventsRepository, 'presences' | 'resetCapabilities'>;
   readonly rateLimiter: Pick<RateLimiter, 'consume'>;
   /** Runs work in a transaction on the common database (`Databases.transaction`). */
   readonly transaction: <T>(work: (session: ClientSession) => Promise<T>) => Promise<T>;
@@ -235,6 +237,7 @@ export function createStoreKeysService(deps: StoreKeysServiceDeps): StoreKeysSer
       await auditKeyRevoked(activityLog, { key, reason: 'revoked', actor: actorOf(principal), client });
       await auditActiveKeyRevoked(activityLog, { key, actor: actorOf(principal), client });
       await channels.invalidate(placeId);
+      await deps.ended(access.groupId, placeId);
     },
 
     exchange: async (request, client) => {
@@ -269,6 +272,8 @@ export function createStoreKeysService(deps: StoreKeysServiceDeps): StoreKeysSer
                 { groupId: consumed.groupId, placeId: consumed.placeId, keyHash: hashSecret(secret), hint: secret.slice('fc_sk_'.length, 'fc_sk_'.length + 4), activatedAt: now, activatedBy: consumed.createdBy, installation, activationIp: client.ip },
                 session,
               );
+              // The capabilities a server declared belong to its key: the new key starts with none, even on the first activation, in the very transaction that stores it.
+              await deps.events.resetCapabilities(consumed.placeId, session);
               return { consumed, replaced, secret, key, companyId: assessment.companyId };
             });
       if (outcome === null) {
@@ -285,6 +290,7 @@ export function createStoreKeysService(deps: StoreKeysServiceDeps): StoreKeysSer
         await auditActiveKeyReplaced(activityLog, { newKeyId: key.id, replaced, client });
         // The stream of the old key ends now, before the new key can open its own: the invalidation of a later moment would close that one too.
         await channels.invalidate(key.placeId);
+        await deps.ended(key.groupId, key.placeId);
       }
       await activityLog.record({
         category: 'security',
@@ -305,6 +311,7 @@ export function createStoreKeysService(deps: StoreKeysServiceDeps): StoreKeysSer
       if (key !== null) {
         await auditKeyRevoked(activityLog, { key, reason, actor: actorOf(actor), client });
         await channels.invalidate(placeId);
+        await deps.ended(groupId, placeId);
       }
     },
   };

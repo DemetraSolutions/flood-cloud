@@ -67,8 +67,12 @@ const checkout = (extra: Document = {}, tableId = TABLE): Document => ({
   ...extra,
 });
 const put = (extra: Document = {}, savedAt = SAVED, tableId = TABLE) => world.asStore(store.key, 'PUT', `/store-context/table-states/${tableId}`, { savedAt, checkout: checkout(extra, tableId) });
-const online = (capabilities: string[] | null = ['tablePayments']) =>
-  common().collection('storeChannels').updateOne({ _id: own() }, { $set: { groupId: g().groupId, seenAt: new Date(world.office.clock.now()), ...(capabilities === null ? {} : { capabilities }) } }, { upsert: true });
+/** The server of the place is seen now and declares the capabilities as its key would: the channel carries them bound to the key, and the gate of the holds is open when `tablePayments` is among them. */
+const online = async (capabilities: string[] | null = ['tablePayments']) => {
+  const keyId = new ObjectId(store.keyId);
+  await common().collection('storeChannels').updateOne({ _id: own() }, { $set: { groupId: g().groupId, seenAt: new Date(world.office.clock.now()), ...(capabilities === null ? {} : { capabilities, capabilityKeyId: keyId }) } }, { upsert: true });
+  await groupDb().collection('table_bill_ledgers').updateOne({ _id: `place|${hex(own())}` as never }, { $set: { accepting: capabilities?.includes('tablePayments') ?? false, keyId }, $inc: { v: 1 } }, { upsert: true });
+};
 
 let credentials: Awaited<ReturnType<typeof issueToken>>;
 const send = async (method: string, path: string, body?: unknown, headers: Record<string, string> = {}, as = credentials) => {

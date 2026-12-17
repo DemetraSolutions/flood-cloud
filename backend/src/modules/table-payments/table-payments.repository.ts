@@ -236,11 +236,79 @@ export interface TablePaymentsRepository {
    * @param integratorId The integrator, or `null` for all.
    * @param limit How many to read.
    */
-  heldOf(holder: ScopeHolder, access: GroupAccess, integratorId: ObjectId | null, limit: number): Promise<StoredPayment[]>;
+  heldOf(holder: ScopeHolder, access: GroupAccess, integratorId: ObjectId | null, limit: number, placeId?: ObjectId): Promise<StoredPayment[]>;
+  /**
+   * A payment of a point of sale whoever made it (what the server of the point of sale reads): `null` when there is none, and the same `null` for a payment of another point of sale.
+   *
+   * @param id The payment.
+   * @param placeId The point of sale of the store key.
+   * @param session The session of the transaction, none for a plain read.
+   */
+  findInPlace(holder: ScopeHolder, access: GroupAccess, id: ObjectId, placeId: ObjectId, session?: ClientSession): Promise<StoredPayment | null>;
+  /**
+   * The payments of a point of sale among some ids (the ones that exist there; the others are not in the answer).
+   *
+   * @param placeId The point of sale.
+   * @param ids The ids (at most a page of events).
+   */
+  findManyInPlace(holder: ScopeHolder, access: GroupAccess, placeId: ObjectId, ids: readonly ObjectId[]): Promise<StoredPayment[]>;
+  /**
+   * A page of the payments of a point of sale the till has to deal with: the holds that are alive at `now` and the confirmed payments that have no outcome yet, in the order of their ids, after the given one.
+   *
+   * @param placeId The point of sale.
+   * @param now The instant that tells a hold that is alive from one that ran out.
+   * @param after The id the page continues after, `null` for the first.
+   * @param limit How many to read, at least one.
+   */
+  pending(holder: ScopeHolder, access: GroupAccess, placeId: ObjectId, now: Date, after: ObjectId | null, limit: number): Promise<StoredPayment[]>;
+  /**
+   * The ledgers of a point of sale that have a hold that ran out and was not turned into `expired` yet, at most `limit` of them (each once).
+   *
+   * @param placeId The point of sale.
+   * @param now The instant.
+   * @param limit How many ledgers at most.
+   */
+  staleLedgers(holder: ScopeHolder, access: GroupAccess, placeId: ObjectId, now: Date, limit: number): Promise<string[]>;
+  /**
+   * Records that the server of the point of sale read some confirmed payments: the ones among `ids` that are `confirmed` and were not delivered get their `deliveredAt` (and `updatedAt`, so an integrator that reads the changes sees it). The others are left as they are.
+   *
+   * @param placeId The point of sale.
+   * @param ids The payments the store read.
+   * @param now The instant.
+   */
+  markDelivered(holder: ScopeHolder, access: GroupAccess, placeId: ObjectId, ids: readonly ObjectId[], now: Date): Promise<void>;
+  /**
+   * Opens or closes the gate of a point of sale (one document in the group database, so it can be written in the same transaction as a hold): the server of the point of sale declares or withdraws its capability with the gate bound to its key. Creates the gate when it is not there.
+   *
+   * @param placeId The point of sale.
+   * @param gate Whether it takes payments and the store key that says so.
+   * @param now The instant.
+   */
+  setGate(holder: ScopeHolder, access: GroupAccess, placeId: ObjectId, gate: { readonly accepting: boolean; readonly keyId: ObjectId }, now: Date): Promise<void>;
+  /**
+   * Closes the gate of a point of sale (its key ended); nothing is created when there is no gate.
+   *
+   * @param placeId The point of sale.
+   * @param now The instant.
+   */
+  closeGate(holder: ScopeHolder, access: GroupAccess, placeId: ObjectId, now: Date): Promise<void>;
+  /**
+   * Passes the gate of a point of sale inside the transaction of a hold: a **write** of the gate (its version is incremented) conditioned on it being open and bound to the given key, so a withdrawal that commits meanwhile conflicts with the hold, and the hold, run again, finds the gate closed.
+   *
+   * @param placeId The point of sale.
+   * @param keyId The active store key of the point of sale.
+   * @param now The instant.
+   * @param session The session of the transaction.
+   * @returns `true` when the gate was open for that key.
+   */
+  passGate(holder: ScopeHolder, access: GroupAccess, placeId: ObjectId, keyId: ObjectId, now: Date, session: ClientSession): Promise<boolean>;
 }
 
 /** The id of the counter of the holds of an integrator in a place, in the collection of the ledgers (a ledger id starts with a place id and has two bars, this one starts with `integrator`). */
 const capIdOf = (integratorId: ObjectId, placeId: ObjectId): string => `integrator|${integratorId.toHexString()}|${placeId.toHexString()}`;
+
+/** The id of the gate of a point of sale, in the collection of the ledgers (`place|<placeId>`: a ledger id starts with a place id and a bar, so the two never meet). */
+const gateIdOf = (placeId: ObjectId): string => `place|${placeId.toHexString()}`;
 
 /** The stored document of a payment. */
 function documentOf(payment: StoredPayment): Document {
@@ -330,9 +398,50 @@ export function createTablePaymentsRepository(databases: Databases): TablePaymen
       return found.map(paymentFromDocument);
     },
 
-    heldOf: async (holder, access, integratorId, limit) => {
-      const found = await bounded(() => payments(holder, access).find({ status: 'held', ...(integratorId === null ? {} : { integratorId }) }, { limit, ...read }).toArray());
+    heldOf: async (holder, access, integratorId, limit, placeId) => {
+      const found = await bounded(() => payments(holder, access).find({ status: 'held', ...(integratorId === null ? {} : { integratorId }), ...(placeId === undefined ? {} : { placeId }) }, { limit, ...read }).toArray());
       return found.map(paymentFromDocument);
+    },
+
+    findInPlace: async (holder, access, id, placeId, session) => {
+      const found = await bounded(() => payments(holder, access).findOne({ _id: id, placeId }, { ...read, ...(session === undefined ? {} : { session }) }));
+      return found === null ? null : paymentFromDocument(found);
+    },
+
+    findManyInPlace: async (holder, access, placeId, ids) => {
+      const found = await bounded(() => payments(holder, access).find({ _id: { $in: [...ids] }, placeId }, { limit: ids.length, ...read }).toArray());
+      return found.map(paymentFromDocument);
+    },
+
+    pending: async (holder, access, placeId, now, after, limit) => {
+      const found = await bounded(() =>
+        payments(holder, access)
+          .find({ placeId, ...(after === null ? {} : { _id: { $gt: after } }), $or: [{ status: 'held', holdExpiresAt: { $gt: now } }, { status: 'confirmed' }] }, { sort: { _id: 1 }, limit, ...read })
+          .toArray(),
+      );
+      return found.map(paymentFromDocument);
+    },
+
+    staleLedgers: async (holder, access, placeId, now, limit) => {
+      const found = await bounded(() => payments(holder, access).find({ placeId, status: 'held', holdExpiresAt: { $lte: now } }, { projection: { ledgerId: 1 }, limit, ...read }).toArray());
+      return [...new Set(found.map((document) => document['ledgerId'] as string))];
+    },
+
+    setGate: async (holder, access, placeId, gate, now) => {
+      await ledgers(holder, access).updateOne({ _id: gateIdOf(placeId) }, { $set: { accepting: gate.accepting, keyId: gate.keyId, updatedAt: now }, $inc: { v: 1 }, $setOnInsert: { placeId, createdAt: now } }, { upsert: true });
+    },
+
+    closeGate: async (holder, access, placeId, now) => {
+      await ledgers(holder, access).updateOne({ _id: gateIdOf(placeId) }, { $set: { accepting: false, updatedAt: now }, $inc: { v: 1 } });
+    },
+
+    passGate: async (holder, access, placeId, keyId, now, session) => {
+      const done = await ledgers(holder, access).updateOne({ _id: gateIdOf(placeId), accepting: true, keyId }, { $inc: { v: 1 }, $set: { updatedAt: now } }, { session });
+      return done.matchedCount === 1;
+    },
+
+    markDelivered: async (holder, access, placeId, ids, now) => {
+      await payments(holder, access).updateMany({ _id: { $in: [...ids] }, placeId, status: 'confirmed', deliveredAt: null }, { $set: { deliveredAt: now, updatedAt: now } }, { maxTimeMS: LIST_MAX_TIME_MS });
     },
   };
 }

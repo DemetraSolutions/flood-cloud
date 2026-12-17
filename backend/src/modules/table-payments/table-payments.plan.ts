@@ -1,6 +1,6 @@
 import type { BillLine, TableBill } from '../table-bills/table-bills.projection.ts';
 import { MAX_HOLDS_PER_INTEGRATOR_PLACE, MAX_HOLDS_PER_TABLE, MAX_PAYMENTS_PER_BILL, MAX_TIP_CENTS } from './table-payments.types.ts';
-import type { PaymentLine, StoredPayment } from './table-payments.types.ts';
+import type { OutcomeReason, PaymentLine, StoredPayment } from './table-payments.types.ts';
 import { inGrace } from './table-payments.ledger.ts';
 
 /** Why a request is refused: the HTTP class (`409` conflict with the state, `422` a value that cannot be right), the field and the issue. */
@@ -227,4 +227,28 @@ export function planRehold(bill: TableBill, request: ReholdRequest): Refusal | n
     }
   }
   return request.amountCents > bill.remainingCents ? conflict('amountCents', 'exceedsRemaining') : null;
+}
+
+/** What the till reports of a payment. */
+export interface OutcomeRequest {
+  readonly status: 'applied' | 'rejected';
+  /** The reason of a rejection; `null` for an applied payment. */
+  readonly reason: OutcomeReason | null;
+}
+
+/** What the plan of an outcome decides: set it, nothing to do (the same outcome was set already), or a refusal. */
+export type OutcomePlan = { readonly kind: 'set' } | { readonly kind: 'repeat' } | { readonly kind: 'refused'; readonly refusal: Refusal };
+
+/**
+ * Decides what the outcome of the till does to a payment, on the payment as it is in the transaction of its ledger. Only a `confirmed` payment takes an outcome; the same outcome (the same status and the same reason) again is a repeat that changes nothing; a different one is refused (`outcomeAlreadySet`);
+ * a payment that was never collected (`held`, `released`, `expired`) is refused (`notConfirmed`).
+ *
+ * @param payment The payment as the transaction read it (with the holds that ran out already turned into `expired`).
+ * @param request The outcome the till reports.
+ */
+export function planOutcome(payment: Pick<StoredPayment, 'status' | 'outcome'>, request: OutcomeRequest): OutcomePlan {
+  if (payment.status === 'applied' || payment.status === 'rejected') {
+    return payment.status === request.status && payment.outcome!.reason === request.reason ? { kind: 'repeat' } : { kind: 'refused', refusal: conflict('status', 'outcomeAlreadySet') };
+  }
+  return payment.status === 'confirmed' ? { kind: 'set' } : { kind: 'refused', refusal: conflict('status', 'notConfirmed') };
 }

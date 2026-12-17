@@ -8,7 +8,12 @@ import { storeOrderItem } from '../store-integration-orders/store-integration-or
 import type { StoreOrderItem } from '../store-integration-orders/store-integration-orders.mapper.ts';
 import { createStoreIntegrationOrdersRepository } from '../store-integration-orders/store-integration-orders.repository.ts';
 import type { StoreIntegrationOrdersRepository } from '../store-integration-orders/store-integration-orders.repository.ts';
+import type { KeyIndexGuard } from '../../shared/security/scope/key-index-guard.ts';
 import { storeCallerOf } from '../store-catalog/store-catalog.service.ts';
+import { toStorePaymentView } from '../table-payments/table-payments.mapper.ts';
+import type { StorePaymentView } from '../table-payments/table-payments.mapper.ts';
+import { createTablePaymentsRepository } from '../table-payments/table-payments.repository.ts';
+import type { TablePaymentsRepository } from '../table-payments/table-payments.repository.ts';
 import { reservationItemOf } from '../store-table-reservations/store-table-reservations.document.ts';
 import type { ReservationItem } from '../store-table-reservations/store-table-reservations.document.ts';
 import { createStoreTableReservationsRepository } from '../store-table-reservations/store-table-reservations.repository.ts';
@@ -32,7 +37,7 @@ export interface StoreEventItem {
   readonly type: StoreEventType;
   readonly occurredAt: string;
   readonly resource: { readonly kind: StoreEventResourceKind; readonly id: string };
-  readonly current: StoreOrderItem | ReservationItem | null;
+  readonly current: StoreOrderItem | ReservationItem | StorePaymentView | null;
 }
 
 /** A page of events: the items and the number to pass as `after` to continue, `null` on the last page. */
@@ -99,6 +104,9 @@ export interface StoreEventsServiceDeps {
   readonly repositoryOver?: (databases: Databases) => StoreEventsRepository;
   readonly ordersOver?: (databases: Databases) => StoreIntegrationOrdersRepository;
   readonly reservationsOver?: (databases: Databases) => StoreTableReservationsRepository;
+  readonly paymentsOver?: (databases: Databases) => TablePaymentsRepository;
+  /** The guard of the indexes of the payments, asked (best effort) when a feed carries payments. */
+  readonly paymentIndexes?: KeyIndexGuard;
 }
 
 /** The fields of the log of a failure of the channel: the ids and the name of the error, never its message. */
@@ -136,21 +144,39 @@ export function createStoreEventsService(deps: StoreEventsServiceDeps): StoreEve
   const repository = (deps.repositoryOver ?? createStoreEventsRepository)(databases);
   const orders = (deps.ordersOver ?? createStoreIntegrationOrdersRepository)(databases);
   const reservations = (deps.reservationsOver ?? createStoreTableReservationsRepository)(databases);
+  const payments = (deps.paymentsOver ?? createTablePaymentsRepository)(databases);
   const callerOf = (ctx: StoreEventsContext) => storeCallerOf(ctx.store, null);
 
   /** The current state of the resources of some events, one query per collection. */
-  const currentOf = async (ctx: StoreEventsContext, page: readonly StoredStoreEvent[]): Promise<Map<string, StoreOrderItem | ReservationItem>> => {
+  const currentOf = async (ctx: StoreEventsContext, page: readonly StoredStoreEvent[]): Promise<Map<string, StoreOrderItem | ReservationItem | StorePaymentView>> => {
     const idsOf = (kind: StoreEventResourceKind): ObjectId[] => [...new Map(page.filter((event) => event.resourceKind === kind).map((event) => [event.resourceId.toHexString(), event.resourceId])).values()];
     const orderIds = idsOf('order');
     const reservationIds = idsOf('tableReservation');
+    const paymentIds = idsOf('tablePayment');
     const { store, access } = ctx;
-    const [orderDocuments, reservationDocuments] = await Promise.all([
+    const [orderDocuments, reservationDocuments, paymentDocuments] = await Promise.all([
       orderIds.length === 0 ? [] : orders.findByIds(callerOf(ctx), access, store.placeId, orderIds),
       reservationIds.length === 0 ? [] : reservations.findByIds(callerOf(ctx), access, store.placeId, reservationIds),
+      paymentIds.length === 0 ? [] : payments.findManyInPlace(callerOf(ctx), access, store.placeId, paymentIds),
     ]);
-    return new Map<string, StoreOrderItem | ReservationItem>([
+    if (paymentIds.length > 0) {
+      await deps.paymentIndexes?.ensure(callerOf(ctx), access);
+    }
+    // The payments the store reads here are delivered: the first read of a confirmed one records it (the integrator sees it).
+    const confirmed = paymentDocuments.filter((payment) => payment.status === 'confirmed' && !(payment.deliveredAt instanceof Date));
+    const at = now();
+    if (confirmed.length > 0) {
+      // The record of a delivery never fails the feed: the store reads the payments all the same.
+      try {
+        await payments.markDelivered(callerOf(ctx), access, store.placeId, confirmed.map((payment) => payment.id), new Date(at));
+      } catch (error) {
+        logger.error('the delivery of a payment of a table could not be recorded', { errorName: String((error as { readonly name?: unknown } | null)?.name) });
+      }
+    }
+    return new Map<string, StoreOrderItem | ReservationItem | StorePaymentView>([
       ...orderDocuments.map((document): [string, StoreOrderItem] => [`order:${(document['_id'] as ObjectId).toHexString()}`, storeOrderItem(document)]),
       ...reservationDocuments.map((document): [string, ReservationItem] => [`tableReservation:${(document['_id'] as ObjectId).toHexString()}`, reservationItemOf(document)]),
+      ...paymentDocuments.map((payment): [string, StorePaymentView] => [`tablePayment:${payment.id.toHexString()}`, toStorePaymentView(payment, at)]),
     ]);
   };
 

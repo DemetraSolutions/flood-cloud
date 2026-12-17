@@ -56,11 +56,17 @@ export interface PaymentLine {
   readonly amountCents: number;
 }
 
+/** The reasons the till may give to refuse a payment it cannot apply: the bill was closed meanwhile (`billClosed`), it was split (`billSplit`), the lines are no longer there (`linesChanged`) or any other reason that stops it (`notApplicable`). An excess over the rest is never one of them. */
+export const OUTCOME_REASONS = Object.freeze(['billClosed', 'billSplit', 'linesChanged', 'notApplicable'] as const);
+
+/** A reason of a rejection. */
+export type OutcomeReason = (typeof OUTCOME_REASONS)[number];
+
 /** The outcome the till reports (step PG5). */
 export interface PaymentOutcome {
   readonly status: 'applied' | 'rejected';
-  /** One reason of a short closed list, `null` for none. */
-  readonly reason: string | null;
+  /** The reason of a rejection, `null` for an applied payment. */
+  readonly reason: OutcomeReason | null;
   readonly at: Date;
 }
 
@@ -89,6 +95,8 @@ export interface StoredPayment {
   readonly providerReference: string | null;
   readonly confirmedAt: Date | null;
   readonly outcome: PaymentOutcome | null;
+  /** When the server of the point of sale first read the payment once confirmed (`null` until then; absent in a payment stored before step PG5). */
+  readonly deliveredAt?: Date | null;
   readonly createdAt: Date;
   readonly updatedAt: Date;
 }

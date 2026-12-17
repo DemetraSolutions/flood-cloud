@@ -56,6 +56,8 @@ export interface StoreReadiness {
   readonly online: boolean;
   /** The server declared the capability to take payments of tables (and it was not forgotten since). */
   readonly acceptsTablePayments: boolean;
+  /** The active store key of the place, `null` when it has none: the capability and the gate of the holds belong to it. */
+  readonly keyId: ObjectId | null;
 }
 
 /**
@@ -65,8 +67,10 @@ export interface StoreReadiness {
  */
 export function createStoreReadiness(channelFor: ReturnType<typeof createChannelReader>): TableBillsServiceDeps['store'] {
   return async (access, placeId) => {
-    const { channel, presence } = await channelFor(access, placeId);
-    return { online: channel.online, acceptsTablePayments: presence?.capabilities.includes(TABLE_PAYMENTS_CAPABILITY) ?? false };
+    const { channel, presence, keyId } = await channelFor(access, placeId);
+    // The capability counts only when the key that declared it is the active one: a late declaration of a key that ended never reaches the key that replaced it.
+    const declared = presence?.capabilities.includes(TABLE_PAYMENTS_CAPABILITY) === true && keyId !== null && presence.capabilityKeyId?.equals(keyId) === true;
+    return { online: channel.online, acceptsTablePayments: declared, keyId };
   };
 }
 

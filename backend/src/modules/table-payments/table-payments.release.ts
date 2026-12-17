@@ -22,14 +22,14 @@ export interface HeldReleaserDeps {
   readonly transactions?: PaymentTransactions;
 }
 
-/** Releases the holds of an integrator in a group. */
-export type HeldReleaser = (groupId: ObjectId, integratorId: ObjectId | null) => Promise<void>;
+/** Releases the holds of an integrator (or of all of them) in a group, and in one point of sale only when `placeId` is given. */
+export type HeldReleaser = (groupId: ObjectId, integratorId: ObjectId | null, placeId?: ObjectId) => Promise<void>;
 
 /** How many holds one read of the release returns. */
 const BATCH = 50;
 
 /**
- * Builds the release of the holds still `held` of an integrator (all of them when `integratorId` is `null`) in a group: what happens when its access ends. Each hold is released in a transaction of its own that locks the ledger, writes the event `tablePayment.released` and rings the bell after the commit.
+ * Builds the release of the holds still `held` of an integrator (all of them when `integratorId` is `null`) in a group, or in one point of sale of it: what happens when the access of an integrator ends, or when the server of a point of sale withdraws its capability. Each hold is released in a transaction of its own that locks the ledger, writes the event `tablePayment.released` and rings the bell after the commit.
  * Idempotent: it works on what is still `held`; a group that is gone is skipped.
  *
  * @param deps The collaborators.
@@ -38,7 +38,7 @@ const BATCH = 50;
 export function createHeldReleaser(deps: HeldReleaserDeps): HeldReleaser {
   const transactions = deps.transactions ?? createPaymentTransactions(deps.databases, deps.announcer);
   const { payments } = deps;
-  return async (groupId, integratorId) => {
+  return async (groupId, integratorId, placeId) => {
     const holder = { scope: { kind: 'group' as const, groupId } };
     const access = await groupAccessFor(deps.groups, holder, groupId.toHexString());
     if (access === null) {
@@ -47,7 +47,7 @@ export function createHeldReleaser(deps: HeldReleaserDeps): HeldReleaser {
     if (!(await deps.eventIndexes.ensure(holder, access))) {
       throw new AppError('SERVICE_UNAVAILABLE');
     }
-    for (let held = await payments.heldOf(holder, access, integratorId, BATCH); held.length > 0; held = await payments.heldOf(holder, access, integratorId, BATCH)) {
+    for (let held = await payments.heldOf(holder, access, integratorId, BATCH, placeId); held.length > 0; held = await payments.heldOf(holder, access, integratorId, BATCH, placeId)) {
       for (const payment of held) {
         const nowMs = deps.now();
         const now = new Date(nowMs);

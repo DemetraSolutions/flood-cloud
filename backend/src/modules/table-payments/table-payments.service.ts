@@ -1,5 +1,5 @@
 import { ObjectId } from 'mongodb';
-import type { ClientSession, Document } from 'mongodb';
+import type { Document } from 'mongodb';
 import type { Databases } from '../../db/databases.ts';
 import type { PageInfo } from '../../shared/http/envelope.ts';
 import { AppError } from '../../shared/http/errors.ts';
@@ -16,7 +16,6 @@ import type { KeyIndexGuard } from '../../shared/security/scope/key-index-guard.
 import type { IntegratorsRepository } from '../integrators/integrators.repository.ts';
 import type { GrantResolver } from '../partner/resolve-grant.ts';
 import { decodeOrdersCursor, encodeOrdersCursor } from '../public-orders/public-orders.cursor.ts';
-import type { StoreEventType } from '../store-events/store-events.document.ts';
 import type { StoreEventsService } from '../store-events/store-events.service.ts';
 import { projectBill } from '../table-bills/table-bills.projection.ts';
 import type { LedgerFacts } from '../table-bills/table-bills.projection.ts';
@@ -35,9 +34,10 @@ import type { TablePaymentRefsRepository, TablePaymentsRepository } from './tabl
 import type { BillPrecondition, ConfirmationBody, HoldBody, PaymentsQuery } from './table-payments.schemas.ts';
 import { TABLE_PAYMENTS_DEFAULT_PAGE } from './table-payments.schemas.ts';
 import { createHeldReleaser } from './table-payments.release.ts';
+import { createSettler } from './table-payments.settle.ts';
 import { createPaymentTransactions } from './table-payments.tx.ts';
 import type { Done, PaymentTransactions } from './table-payments.tx.ts';
-import { HOLD_MS, MAX_LEDGERS_EXPIRED_PER_READ, MAX_PAYMENTS_PER_BILL, ledgerIdOf } from './table-payments.types.ts';
+import { HOLD_MS, MAX_LEDGERS_EXPIRED_PER_READ, ledgerIdOf } from './table-payments.types.ts';
 import type { StoredPayment } from './table-payments.types.ts';
 
 /** What a hold needs from the request besides the body: the key that makes it idempotent and the tag of the bill the payer read. */
@@ -177,35 +177,11 @@ export function createTablePaymentsService(deps: TablePaymentsServiceDeps): Tabl
   const transact = transactions.run;
   const { tell } = transactions;
 
-  /** Turns the holds that ran out into `expired`, each with the event `tablePayment.released`, inside a transaction that has the ledger locked. Returns the payments as they are after. */
-  const settle = async (holder: ScopeHolder, access: GroupAccess, session: ClientSession, record: (type: StoreEventType, id: ObjectId) => Promise<void>, current: readonly StoredPayment[], nowMs: number): Promise<StoredPayment[]> => {
-    const now = new Date(nowMs);
-    const settled: StoredPayment[] = [];
-    for (const payment of current) {
-      if (isStale(payment, nowMs)) {
-        await payments.update(holder, access, payment.id, { status: 'expired' }, now, session);
-        await record('tablePayment.released', payment.id);
-        settled.push({ ...payment, status: 'expired', updatedAt: now });
-      } else {
-        settled.push(payment);
-      }
-    }
-    return settled;
-  };
+  const { settle, ledgerOf, expireLedger } = createSettler({ payments, transactions, eventIndexes: deps.eventIndexes, logger: deps.logger, now: deps.now });
 
   /** The grant of the integrator in a group and a place, checked once for any of the accepted permissions: a permission the integrator may never have is `403`, anything the grant does not give is the uniform `404`. */
   const grantFor = async (principal: IntegratorPrincipal, groupId: ObjectId, placeId: ObjectId, permissions: readonly IntegratorPermission[]): Promise<void> => {
     await deps.grant(principal, { groupId, placeId, permission: permissions });
-  };
-
-  /** The payments of a ledger inside a transaction or outside it. A ledger that holds more than {@link MAX_PAYMENTS_PER_BILL} counting payments cannot happen (the limit is checked under the lock of the ledger): when it does, the state is not trusted and nothing is decided on a partial view of it: `503`. */
-  const ledgerOf = async (holder: ScopeHolder, access: GroupAccess, ledgerId: string, session?: ClientSession): Promise<StoredPayment[]> => {
-    const found = await payments.ofLedger(holder, access, ledgerId, session);
-    if (found.length > MAX_PAYMENTS_PER_BILL) {
-      deps.logger.error('the ledger of a bill of a table holds more payments than the limit', { ledgerId });
-      throw new AppError('SERVICE_UNAVAILABLE');
-    }
-    return found;
   };
 
   /** The group, the place and the verified access of a payment named by its id: the payment must be the integrator's, the grant must still hold, the group must be reachable; anything else is the same `404`. */
@@ -231,19 +207,6 @@ export function createTablePaymentsService(deps: TablePaymentsServiceDeps): Tabl
     if (!(await deps.eventIndexes.ensure(holder, access))) {
       throw new AppError('SERVICE_UNAVAILABLE');
     }
-  };
-
-  /** Turns the holds of a ledger that ran out into `expired` (in a transaction of their own), when the indexes of the events allow it; when they do not, nothing is written and the reads show the holds as run out all the same. */
-  const expireLedger = async (holder: ScopeHolder, access: GroupAccess, placeId: ObjectId, ledgerId: string): Promise<void> => {
-    if (!(await deps.eventIndexes.ensure(holder, access))) {
-      return;
-    }
-    const nowMs = deps.now();
-    const done = await transact(holder, access, placeId, nowMs, async (session, record) => {
-      await payments.bumpLedger(holder, access, ledgerId, new Date(nowMs), session);
-      await settle(holder, access, session, record, await ledgerOf(holder, access, ledgerId, session), nowMs);
-    });
-    await tell(access, placeId, done.seq);
   };
 
   /** Reads a payment of the integrator; a hold that ran out is turned into `expired` first. */
@@ -305,6 +268,8 @@ export function createTablePaymentsService(deps: TablePaymentsServiceDeps): Tabl
           await payments.bumpLedger(holder, access, ledgerId, now, session);
           // The count of the holds of the integrator in the place is read under the lock of its own counter: holds on different tables cannot both pass the cap.
           await payments.bumpCap(holder, access, principal.integratorId, placeId, now, session);
+          // The gate of the point of sale is written here, in the transaction of the hold: a store that withdraws its capability (or whose key ended) closes it, so the hold either committed before (and is released by the sweep that follows) or sees it closed.
+          const gateOpen = readiness.keyId !== null && (await payments.passGate(holder, access, placeId, readiness.keyId, now, session));
           const stored = readStoredBill(await deps.reader.read(holder, access, placeId, tableId, session), placeId, tableId);
           if (stored.kind !== 'synced' || stored.billId !== key.billId) {
             throw conflict('bill', 'billChanged');
@@ -329,7 +294,7 @@ export function createTablePaymentsService(deps: TablePaymentsServiceDeps): Tabl
             ref,
             lineIdOf: (timestampId) => target.lineRefOf(stored.billId, timestampId),
             placeOnline: readiness.online,
-            storeAccepts: readiness.acceptsTablePayments,
+            storeAccepts: readiness.acceptsTablePayments && gateOpen,
             ledger: ledgerFactsOf(settled, nowMs),
           });
           const plan = planHold({

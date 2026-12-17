@@ -2,7 +2,7 @@
 
 Documento per chi sviluppa il **server di punto vendita**: descrive solo le chiamate che il server di negozio può fare al cloud con la propria **chiave di negozio**. Si aggiorna a ogni passo che apre una nuova chiamata al negozio (registro in fondo).
 
-- **Stato:** attivazione, contesto, configurazione completa di gruppo, azienda e punto vendita, paesi e province, utenti del punto vendita, catalogo del punto vendita (lettura di prodotti, categorie, reparti, marche e gruppi di attributi; scrittura di prodotti, categorie e marche), contatti, gruppi di contatti e carte fedeltà avanzate (§4.10: lettura e scrittura, senza eliminazioni), vendite (§4.11: creazione idempotente, rettifica, resi, annullo, eliminazione dei preventivi e letture del proprio punto vendita), stato dei tavoli (§4.12: salvataggio, ripristino e cancellazione del conto aperto di un tavolo), ordini delle integrazioni (§4.16: lettura, creazione o sostituzione, presa in carico ed eliminazione degli ordini del proprio punto vendita), QR dei tavoli (§4.19: chiave e segreto per i QR variabili calcolati dalla cassa, URL dei QR fissi).
+- **Stato:** attivazione, contesto, configurazione completa di gruppo, azienda e punto vendita, paesi e province, utenti del punto vendita, catalogo del punto vendita (lettura di prodotti, categorie, reparti, marche e gruppi di attributi; scrittura di prodotti, categorie e marche), contatti, gruppi di contatti e carte fedeltà avanzate (§4.10: lettura e scrittura, senza eliminazioni), vendite (§4.11: creazione idempotente, rettifica, resi, annullo, eliminazione dei preventivi e letture del proprio punto vendita), stato dei tavoli (§4.12: salvataggio, ripristino e cancellazione del conto aperto di un tavolo), ordini delle integrazioni (§4.16: lettura, creazione o sostituzione, presa in carico ed eliminazione degli ordini del proprio punto vendita), QR dei tavoli (§4.19: chiave e segreto per i QR variabili calcolati dalla cassa, URL dei QR fissi), pagamenti dei tavoli (§4.20: capacità, lettura ed esito dei pagamenti degli integratori di piattaforma).
 - **Libreria Dart:** chi scrive il server di negozio in Dart può usare il pacchetto `flood_store_sdk` (cartella `store-sdk/` del repository, dipendenza git al tag `store-sdk-vX.Y.Z`). Gestisce attivazione, contesto, configurazione di gruppo, azienda e punto vendita, paesi e utenti con le letture condizionate dei §4.3–4.8, catalogo con letture e scritture (§4.9), contatti, gruppi di contatti e carte fedeltà (§4.10), vendite (§4.11), stato dei tavoli con la coda ordinata e il ripristino completo (§4.12), note di credito (§4.13), chiusure, turni di cassa e turni di lavoro (§4.14), magazzino in sola lettura (§4.15: giacenze e movimenti; le scritture manuali non sono nella libreria), eventi in tempo reale con le regole del §4.18, ordini (§4.16) e prenotazioni (§4.17); le altre aree arriveranno nei prossimi rilasci. Questo documento resta il contratto: la libreria lo segue, e si può sempre chiamare il cloud direttamente.
 - **Non è qui:** le API del backoffice (`doc/API.md`) e le API pubbliche per gli integratori (`doc/Public-API.md`).
 
@@ -1424,7 +1424,7 @@ Il `PUT` sostituisce: si rimandano anche contatto, note e preferenze ricevuti, a
 
 Il cloud tiene per ogni punto vendita un **registro numerato** di ciò che il negozio deve sapere: ordini e prenotazioni in arrivo dalle API pubbliche di Flood, e i loro annulli. Il negozio legge da dove era rimasto, salva, e conferma.
 
-> **Stato:** gli eventi riguardano gli ordini (§4.16) e le prenotazioni dei tavoli (§4.17) delle API pubbliche. Gli ordini e le prenotazioni dei **provider** non generano eventi: per quelli restano §4.16 e §4.17.
+> **Stato:** gli eventi riguardano gli ordini (§4.16) e le prenotazioni dei tavoli (§4.17) delle API pubbliche, i QR dei tavoli (§4.19) e, dal passo PG5, i pagamenti dei tavoli (`tablePayment.held|confirmed|released`, §4.20). Gli ordini e le prenotazioni dei **provider** non generano eventi: per quelli restano §4.16 e §4.17.
 >
 > **Un locale riceve ordini solo dopo che il suo server ha confermato una posizione almeno una volta** (`PUT …/events/position`, anche con `0`): prima, l'integratore riceve un rifiuto.
 
@@ -1677,6 +1677,145 @@ Gli eventi `tableQrKey.rotated` e `tableQr.tableRegenerated` (§4.18) hanno `res
 
 `401` e `403 STORE_DISABLED` come ogni chiamata del negozio (§5); `403 FORBIDDEN` a un utente del backoffice; `404 NOT_FOUND` se il punto vendita non esiste più o è nel cestino; `409 CONFLICT` (sopra); `422` parametro non valido o non previsto; `429` per il limite generale; `503 SERVICE_UNAVAILABLE` se il cloud non ha i QR configurati o non riesce ad aprire la chiave (riprova con attesa crescente). Ogni lettura che porta il segreto o gli URL è scritta nel registro del cloud con la chiave di negozio e il `kid`, mai il segreto. La libreria Dart `flood_store_sdk` non ha ancora questa funzione (passo PG6): fino ad allora si implementa la regola sopra.
 
+### 4.20 Pagamenti dei tavoli — `/v1/store-context/table-payments`
+
+Un integratore di piattaforma (per esempio Flood Pay: il cliente legge il QR del tavolo e paga dal telefono) **trattiene** una parte del conto, **incassa** e **conferma** al cloud. Il pagamento è registrato nel cloud, ma **lo applica il server di punto vendita**: al conto del tavolo, e poi lo dice al cloud con l'**esito**. Cinque chiamate, solo con la chiave di negozio (un utente del backoffice: `403 FORBIDDEN`); punto vendita e gruppo sono **sempre quelli della chiave**, mai un parametro. Nessun `X-Operator-Id` (le scritture sono automatiche), nessuna funzione del gruppo richiesta, ogni risposta `Cache-Control: no-store`. **Importi e quantità: centesimi interi** (diversamente dalle vendite, §4.11).
+
+| Chiamata | Corpo o query | Risposta |
+|---|---|---|
+| `GET /v1/store-context/table-payments/capability` | — | `200`, `data` `{ enabled }` |
+| `PUT /v1/store-context/table-payments/capability` | `{ "enabled": true \| false }`, al più 1 KB | `200`, `data` `{ enabled }` |
+| `GET /v1/store-context/table-payments?pending=true` | `pending=true` **obbligatorio**; `limit` 1–**100** (predefinito 100); `cursor` (l'`id` esadecimale con cui è finita la pagina) | `200`, `data` pagamenti in ordine di `id`, `page` `{ limit, next }` |
+| `GET /v1/store-context/table-payments/{id}` | — | `200`, `data` il pagamento |
+| `PUT /v1/store-context/table-payments/{id}/outcome` | `{ "status": "applied" \| "rejected", "reason"? }`, al più 2 KB | `200`, `data` il pagamento con l'esito |
+
+#### Capacità `tablePayments`
+
+Finché il negozio non la dichiara, il cloud dice agli integratori che il locale **non accetta pagamenti** (`notAccepting`): nessuno può trattenere un importo. Il negozio la dichiara quando è pronto a ricevere e applicare i pagamenti, con `PUT …/capability` `{ "enabled": true }`.
+
+- **Idempotente:** ripetere la stessa dichiarazione risponde `200` senza altri effetti. `GET` dice se la **chiave che chiama** l'ha dichiarata.
+- **Legata alla chiave.** La capacità appartiene alla chiave di negozio che l'ha dichiarata: viene **azzerata a ogni attivazione** (anche la prima) e a ogni revoca o sostituzione della chiave. Dopo ogni attivazione il server la **dichiara di nuovo**: una dichiarazione fatta da una chiave che è finita non vale per quella che la sostituisce.
+- **Ritirarla** (`{ "enabled": false }`, per esempio quando l'operatore spegne i pagamenti dal tavolo) **rilascia subito le trattenute ancora vive** del punto vendita, ciascuna con il suo evento `tablePayment.released`, e nessuna nuova trattenuta passa. I pagamenti già **confermati restano** e aspettano l'esito. Se la chiamata rispondesse `503`, la capacità è comunque ritirata: ripeterla rilascia ciò che resta.
+- **Presenza.** Oltre alla capacità, il locale accetta pagamenti solo se il suo server è visto negli ultimi **150 secondi** (le letture degli eventi, §4.18, lo mantengono in linea): altrimenti `placeOffline`.
+- La **revoca** della chiave, la **sostituzione** (nuova attivazione) e il punto vendita finito nel cestino o eliminato chiudono il punto vendita ai pagamenti e rilasciano le trattenute vive; le confermate restano e le legge il server successivo. Un punto vendita solo bloccato (`403 STORE_DISABLED`, §5) non rilascia nulla.
+
+#### Il pagamento
+
+```
+GET /v1/store-context/table-payments/6571a4f3c2b8e90012ab5001
+Authorization: Bearer fc_sk_…
+```
+```
+200 OK
+Cache-Control: no-store
+
+{ "data": {
+    "id": "6571a4f3c2b8e90012ab5001",
+    "status": "confirmed",
+    "integratorName": "Flood Pay",
+    "reference": "pay-2026-000123",
+    "tableId": "12",
+    "billId": "lq3x9k2a",
+    "amountCents": 1000,
+    "tipCents": 100,
+    "lines": [ { "timestampId": "lq3x9k5b", "name": "Spritz", "quantity": 2, "amountCents": 1000 } ],
+    "holdExpiresAt": "2026-12-17T10:20:30.000Z",
+    "method": "electronic",
+    "providerReference": "PSP-8f3a21c",
+    "confirmedAt": "2026-12-17T10:17:02.000Z",
+    "overdue": false,
+    "outcome": null,
+    "createdAt": "2026-12-17T10:15:30.000Z",
+    "updatedAt": "2026-12-17T10:17:02.000Z" } }
+```
+
+| Campo | Significato |
+|---|---|
+| `id` | identificativo del pagamento: è il **`cloudPaymentId`** con cui lo applichi al conto |
+| `status` | `held` (importo trattenuto per 5 minuti, nulla incassato), `confirmed` (l'integratore ha incassato: **da applicare**), `applied` o `rejected` (l'esito che hai dato), `released` (annullato dall'integratore o dalla piattaforma), `expired` (la trattenuta è scaduta senza conferma) |
+| `integratorName` | il nome dell'integratore, da mostrare all'operatore |
+| `reference` | il riferimento scelto dall'integratore, da mostrare e da mettere nel pagamento della cassa |
+| `tableId` | il tavolo (`table.originalTable.id` del conto, §4.12) |
+| `billId` | il `timestampId` del **conto** su cui è il pagamento (§4.19): il pagamento si applica a **quel** conto e a nessun altro |
+| `amountCents` | importo pagato, **mancia esclusa** |
+| `tipCents` | mancia, in più dell'importo: l'integratore incassa `amountCents + tipCents` |
+| `lines` | le righe pagate: `timestampId` della riga del conto, `name` (il nome come l'ha letto l'integratore, ripulito), `quantity` pagata e `amountCents` della quota; `[]` per un pagamento **per importo** |
+| `holdExpiresAt` | scadenza della trattenuta (ISO 8601, UTC); una trattenuta con il tempo scaduto si legge `expired` |
+| `method`, `providerReference`, `confirmedAt` | come l'integratore ha incassato (`electronic` o `voucher`), il riferimento presso il provider e quando; `null` finché non conferma |
+| `overdue` | `true` se è `confirmed` da **più di 10 minuti** senza esito: l'integratore lo vede e può contattare il locale |
+| `outcome` | `{ status, reason, at }` dell'esito dato; `null` finché non lo dai |
+| `createdAt`, `updatedAt` | ISO 8601, UTC |
+
+Nessun segreto, nessuna chiave di idempotenza, nessun dato di chi paga. Un pagamento che non è del proprio punto vendita (o non esiste) è sempre `404`.
+
+- **Lettura di un pagamento** (`GET …/{id}`): una trattenuta scaduta diventa `expired` (con il suo evento) prima della risposta. `404` per un id che non esiste o di un altro punto vendita o gruppo; `422` per un id malformato o per parametri in query.
+- **Consegna.** La **prima lettura** di un pagamento `confirmed` da parte del negozio (per id, nell'elenco dei pendenti o come `current` di un evento, §4.18) è la sua **consegna**: l'integratore vede `delivered: true`. È la prova che il pagamento è arrivato al negozio; non cambia nulla per te e una consegna che non si riesce a registrare non fa fallire la lettura.
+- **Elenco dei pendenti** (`?pending=true`): le trattenute **vive** e i pagamenti `confirmed` **senza esito** del punto vendita, in ordine di `id`. Serve a **riprendere dopo un riavvio** o dopo una perdita di eventi: si legge a ogni avvio, dopo aver letto gli eventi. Si legge a pagine con `cursor` = `page.next`; `next` è `null` sull'ultima. Le trattenute scadute diventano `expired` prima (al più 10 conti per lettura) e non compaiono. Altri valori di `pending`, un `limit` fuori intervallo, un `cursor` malformato o qualsiasi altro parametro: `422`.
+
+#### Eventi
+
+Gli eventi `tablePayment.held`, `tablePayment.confirmed` e `tablePayment.released` (§4.18) hanno `resource` `{ "kind": "tablePayment", "id": <id del pagamento> }` e portano in **`current` il pagamento com'è adesso** (la rappresentazione sopra), non com'era quando l'evento è stato scritto: un evento `held` letto dopo la conferma ha `current.status` `confirmed`. Si decide sullo `status` di `current`, non sul tipo. `current` è `null` se il pagamento non è del punto vendita della chiave.
+
+- `held`: una trattenuta nuova. Il negozio può **avvisare l'operatore** che il tavolo ha un pagamento in corso.
+- `confirmed`: l'integratore ha incassato (anche dopo la scadenza della trattenuta, entro 10 minuti: la riprenota). **Va applicato.**
+- `released`: la trattenuta **non è più trattenuta**. Copre l'annullo dell'integratore, la **scadenza** (`current.status` è `expired`) e il rilascio della piattaforma (accesso dell'integratore finito, capacità ritirata, chiave finita): il negozio **rilegge il pagamento** (o il conto) e toglie ciò che mostrava.
+
+#### Esito — `PUT …/{id}/outcome`
+
+Dopo aver **applicato** il pagamento al conto del tavolo (o aver deciso che non si può), il negozio lo dice al cloud:
+
+```
+PUT /v1/store-context/table-payments/6571a4f3c2b8e90012ab5001/outcome
+Authorization: Bearer fc_sk_…
+Content-Type: application/json
+
+{ "status": "rejected", "reason": "billClosed" }
+```
+```
+200 OK
+
+{ "data": { "id": "6571a4f3c2b8e90012ab5001", "status": "rejected", "…": "…",
+            "outcome": { "status": "rejected", "reason": "billClosed", "at": "2026-12-17T10:18:40.000Z" } } }
+```
+
+| `status` | `reason` | Effetto nel cloud |
+|---|---|---|
+| `applied` | **vietato** (`422` `reason` / `notAllowed`) | importo **più mancia** contano come pagati nel conto che gli integratori leggono; il pagamento è finito |
+| `rejected` | **obbligatorio** (`422` `reason` / `required`), uno tra i valori sotto | il pagamento **non conta più**: l'importo e le quantità di riga tornano pagabili e **l'integratore rimborsa il cliente** |
+
+| `reason` | Quando |
+|---|---|
+| `billClosed` | il conto è stato chiuso nel frattempo (non c'è più il conto con quel `billId`) |
+| `billSplit` | il conto è stato diviso (sottotavoli, separazione, partizione) e il pagamento non si può applicare |
+| `linesChanged` | le righe pagate non ci sono più (spostamenti, unioni, righe tolte) |
+| `notApplicable` | ogni altro motivo che impedisce di applicarlo |
+
+- **Solo da `confirmed`.** Un pagamento `held`, `released` o `expired` non è stato incassato: `409` con `details: [{ "field": "status", "issue": "notConfirmed" }]`.
+- **Ripetibile.** Lo stesso esito (stesso `status` e stesso `reason`) risponde `200` senza effetti: si può rimandare dopo un errore di rete. Un esito **diverso** da quello già dato è `409` con `details: [{ "field": "status", "issue": "outcomeAlreadySet" }]`: non si cambia (se hai sbagliato, la correzione si fa con l'integratore).
+- **Un solo esito per volta.** Il cloud decide gli esiti e le nuove trattenute dello stesso conto uno alla volta, quindi due richieste insieme non possono dare esiti diversi né far superare il totale.
+- Errori: `404` (pagamento che non esiste o di un altro punto vendita), `413` (oltre 2 KB), `415`, `422` (corpo: proprietà sconosciute, `status` non valido, `reason` mancante, non ammesso o fuori elenco), `429`, `503` (`SERVICE_UNAVAILABLE`: il cloud non può scrivere l'esito adesso, **si riprova**).
+
+#### Regole del contratto per il server di negozio
+
+1. **Dichiara la capacità** solo se sa applicare i pagamenti, dopo ogni attivazione (`PUT …/capability`); la **ritira** quando smette di poterli applicare.
+2. **Applica il pagamento al conto** del `billId` e del `tableId` indicati: la riga del pagamento nel conto porta **`cloudPaymentId` = l'`id` del pagamento** (`payments[].cloudPaymentId`), con l'importo nel campo `amount` come gli altri pagamenti del conto (euro, cioè `amountCents / 100`); la **mancia** è una riga del conto con id prodotto **`000-tip`**; per un pagamento per righe, le **quantità pagate per riga** sono quelle di `lines[].quantity`, associate alle righe del conto per `timestampId`.
+3. **Mai due volte.** Prima di applicare, cerca nel conto un pagamento con lo stesso `cloudPaymentId`: se c'è, **non lo applicare di nuovo** e passa all'esito. Lo stesso pagamento arriva più volte (evento ripetuto, elenco dei pendenti dopo un riavvio) ed è normale.
+4. **Il tavolo è pagato solo quando il resto è zero.** Un pagamento di una parte del conto lascia il tavolo aperto, con il resto da pagare.
+5. **Riscrive lo stato del tavolo** (`PUT …/table-states/{tableId}`, §4.12) con il pagamento dentro, come ogni modifica del conto: è lì che il cloud e gli altri integratori leggono il conto aggiornato.
+6. **Ordine: prima lo stato del tavolo, poi l'esito.** Si riscrive lo stato del tavolo con il pagamento (`cloudPaymentId`) e **solo dopo** si manda `applied`. Se il processo si ferma tra i due passi il pagamento resta `confirmed`: lo si rilegge dall'elenco dei pendenti, lo si trova già nel conto (regola 3) e si manda soltanto l'esito. Il contrario darebbe per applicato al cloud un pagamento che il conto non contiene.
+7. **Non rifiutare mai per «tavolo occupato da un operatore».** Il pagamento è già stato incassato: lo si applica appena il tavolo è libero e si manda l'esito dopo. `rejected` è solo per ciò che rende **impossibile** applicarlo (`billClosed`, `billSplit`, `linesChanged`, `notApplicable`), perché ogni rifiuto obbliga l'integratore a rimborsare un cliente che ha già pagato.
+8. **L'eccedenza non è un rifiuto.** Se tra la trattenuta e l'applicazione il conto è cambiato e il pagamento supera il resto, **si applica comunque** e si **segnala all'operatore** la differenza (il cloud accetta l'importo pagato, anche oltre il totale).
+9. **Avvisa l'operatore delle trattenute vive prima di chiudere il conto.** Un cliente può stare pagando: chiudere il conto con una trattenuta viva (o con un pagamento `confirmed` non ancora applicato) rende quel pagamento impossibile da applicare (`billClosed`) e costringe l'integratore al rimborso. Le trattenute vive del tavolo si conoscono dagli eventi `held` e dall'elenco dei pendenti.
+10. **`released` si rilegge, non si applica**: un pagamento `released` o `expired` non è stato incassato, non ha nulla da applicare né da riportare; si toglie l'avviso all'operatore e si rilegge lo stato.
+11. **Un solo esito per pagamento**, mandato **dopo** averlo applicato: dopo un `409 outcomeAlreadySet` si rilegge il pagamento e si allinea la cassa a ciò che il cloud ha registrato.
+12. **Un pagamento `confirmed` da più di 10 minuti** (`overdue: true`) è un segnale per l'integratore: va applicato o rifiutato subito.
+
+#### Limiti e risposte specifiche
+
+- **Scritture:** `PUT …/capability` e `PUT …/outcome` condividono **120 richieste al minuto per chiave** (`RATE_LIMIT_STORE_TABLE_PAYMENTS_WRITE_PER_STORE`, controllato **prima** del corpo): il negozio manda un esito per pagamento e al più una dichiarazione per avvio. Le **letture** contano solo nelle 600 richieste al minuto della chiave. Oltre: `429` con `Retry-After`.
+- `401`, `403 STORE_DISABLED` e `429` come in §5; `403 FORBIDDEN` a un utente del backoffice; `404` un pagamento non del proprio punto vendita (mai distinguibile da uno che non esiste); `409` e `422` come sopra; `503` quando il cloud non può leggere o scrivere i pagamenti in quel momento (si riprova con attesa crescente). Nessuna di queste chiamate scrive nel registro attività: il pagamento conserva da sé esito e date.
+- La libreria Dart `flood_store_sdk` non ha ancora questa funzione (passo PG6): fino ad allora si implementano le regole sopra.
+
 ## 5. Stati ed errori di ogni chiamata autenticata
 
 | Stato | `code` | Quando | Cosa fa il server di negozio |
@@ -1690,7 +1829,7 @@ Gli eventi `tableQrKey.rotated` e `tableQr.tableRegenerated` (§4.18) hanno `res
 | `409` | `CONFLICT` | Vendite (§4.11): l'eliminazione di una vendita fiscale (o con numero di scontrino), già in una fattura riepilogativa o che è essa stessa una fattura (`receiptType` / `invoice`); resi o annullo oltre i 200 elementi di `refund[]` (`refundsLimit`). Catalogo: la voce è nel cestino o è cambiata mentre si scriveva, la categoria è usata o c'è un ciclo, `Idempotency-Key` riusata con un corpo diverso. Stato dei tavoli (§4.12): oltre 200 conti nel punto vendita per un tavolo nuovo (`tableStatesLimit`), chiave del tavolo occupata da un conto di un altro punto vendita (`tableStateConflict`). Ordini delle integrazioni (§4.16): id occupato da un ordine di un altro punto vendita (`orderConflict`). Contatti e carte (§4.10): contatto già nel cestino o cambiato mentre si scriveva, `account.email` o `account.phone` già usati, codice carta già esistente, saldo o punti che andrebbero sotto zero, rettifica dei punti di una carta avanzata dal contatto. Note di credito (§4.13): lo stesso `timestampId` con un corpo diverso (`timestampId` / `reused`). | Rilegge la voce e riprova se ha senso. |
 | `412` | `PRECONDITION_FAILED` | Catalogo, contatti, carte, vendite: la voce non è più alla versione dell'`If-Match`. | Rilegge la voce (nuovo `ETag`) e riapplica la modifica. |
 | `413` / `415` | `PAYLOAD_TOO_LARGE` / `UNSUPPORTED_MEDIA_TYPE` | Corpo oltre il limite (§4.9; 8 MB per il conto di un tavolo, §4.12) o non JSON. | Errore di integrazione. |
-| `429` | `RATE_LIMITED` | Anche: oltre 120 scritture al minuto per chiave (catalogo, contatti e carte insieme); oltre **600 scritture di vendite al minuto** per chiave (§4.11, limite a parte); oltre **300 scritture dei tavoli al minuto** per chiave (§4.12, limite a parte); oltre **300 scritture degli ordini delle integrazioni al minuto** per chiave (§4.16, limite a parte). | Aspetta `Retry-After` e rimanda la stessa richiesta (le vendite e i conti dei tavoli sono idempotenti; per i tavoli prima di ogni altra chiamata, §4.12). |
+| `429` | `RATE_LIMITED` | Anche: oltre 120 scritture al minuto per chiave (catalogo, contatti e carte insieme); oltre **600 scritture di vendite al minuto** per chiave (§4.11, limite a parte); oltre **300 scritture dei tavoli al minuto** per chiave (§4.12, limite a parte); oltre **300 scritture degli ordini delle integrazioni al minuto** per chiave (§4.16, limite a parte); oltre **120 scritture dei pagamenti dei tavoli al minuto** per chiave (§4.20: capacità ed esiti insieme, limite a parte). | Aspetta `Retry-After` e rimanda la stessa richiesta (le vendite e i conti dei tavoli sono idempotenti; per i tavoli prima di ogni altra chiamata, §4.12). |
 | `422` | `VALIDATION_ERROR` | Parametro, identificativo o corpo non validi (vendite: chiavi `$`/`.` o troppo profonde nell'oggetto prodotto, più di 500 tra righe, modificatori e selezioni, proprietà sconosciute, posizione di un reso che non è una riga; conti dei tavoli: `tableId` non valido, conto di un altro tavolo, chiavi riservate, `savedAt` oltre 5 minuti nel futuro, limiti strutturali; anche `simpleCost`, `suppliers`, `image`, `gallery` nei prodotti, `image`, `icon` nelle categorie e `image` nelle marche); `details` nomina i campi. Mancano `If-Match` o `Idempotency-Key`. | Errore di integrazione, o dato da correggere. |
 | `429` | `RATE_LIMITED` | Oltre **600 richieste al minuto** per chiave. Contano tutte le richieste, anche quelle rifiutate. | Aspetta i secondi di `Retry-After`. |
 | `503` | `SERVICE_UNAVAILABLE` | Vendite, conti dei tavoli, ordini delle integrazioni, chiusure e turni: l'indice univoco della chiave non è disponibile: **nessuna vendita, nessun conto e nessun ordine viene salvato** senza. | Riprova con attesa crescente. |
@@ -1759,3 +1898,4 @@ Queste operazioni **non** sono e non saranno aperte alla chiave di negozio: risp
 | 2026-12-14 | Prenotazioni delle API pubbliche (§4.17), passo OP4: campi `cloudId` e `version` nel `PUT`, campi `origin`, `version` e `canceledBy` in lettura, `DELETE` che annulla senza eliminare. Eventi `tableReservation.created`, `.updated` e `.canceled` attivi (§4.18). |
 | 2026-12-16 | QR dei tavoli (§4.19), passo PG2: `GET /v1/store-context/table-qr` (modalità `off`, `static` con gli URL calcolati dal server, `dynamic` con `kid`, `secret` e `baseUrl`) e `POST …/table-qr/key`; regola di generazione del codice (HMAC-SHA256 a 16 byte, `base64url(0x01 ‖ kid ‖ tag)`), `billId` canonico del conto (§4.12), vettori di prova, obblighi di conservazione del segreto, eventi `tableQrKey.rotated` e `tableQr.tableRegenerated` (§4.18). |
 | 2026-12-17 | Stato dei tavoli (§4.12), passo PG3: il conto salvato con `PUT` è leggibile dagli integratori di piattaforma (totale, righe, pagamenti, conto diviso); nessuna modifica alle chiamate; `floodCloud.rev` è interna. Elenco di ciò che il negozio deve mandare perché il conto sia leggibile. |
+| 2026-12-17 | Pagamenti dei tavoli (§4.20), passo PG5: `GET` e `PUT /v1/store-context/table-payments/capability` (capacità `tablePayments`, legata alla chiave, azzerata a ogni attivazione, ritirarla rilascia le trattenute vive), `GET /v1/store-context/table-payments?pending=true` (trattenute vive e confermati senza esito, a pagine di 100 con cursore), `GET …/table-payments/{id}` e `PUT …/{id}/outcome` (`applied` o `rejected` con `reason` `billClosed`, `billSplit`, `linesChanged`, `notApplicable`; `409` `outcomeAlreadySet` e `notConfirmed`). Gli eventi `tablePayment.held`, `confirmed` e `released` (§4.18) portano in `current` il pagamento. Regole del contratto per il negozio (`cloudPaymentId`, riga `000-tip`, prima lo stato del tavolo poi l'esito, mai un rifiuto per «tavolo occupato»); limite proprio di 120 scritture al minuto per chiave. Libreria Dart: passo PG6. |
