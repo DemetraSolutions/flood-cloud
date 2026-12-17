@@ -12,7 +12,7 @@ import { issueToken, startPartnerWorld } from '../helpers/partner.ts';
 import type { PartnerWorld, RegisteredIntegrator } from '../helpers/partner.ts';
 import type { TableQrConfig } from '../../src/config.ts';
 import { openTableQrSecret } from '../../src/modules/table-qr/table-qr.cipher.ts';
-import { dynamicTag, encodeCode, staticTag } from '../../src/modules/table-qr/table-qr.rule.ts';
+import { dynamicKeyOf, dynamicTag, encodeCode, staticTag } from '../../src/modules/table-qr/table-qr.rule.ts';
 import { Secret } from '../../src/shared/security/secret.ts';
 
 /** The resolution of a code of a table on `/partner/v1` (step PG2): the codes are made the way the till makes them, from the secret of the key. */
@@ -60,7 +60,7 @@ const fixedCode = async (tableId: string, placeId = own()) => {
 };
 const variableCode = async (tableId: string, billId: string, placeId = own()) => {
   const { kid, secret } = await keyOf(placeId);
-  return encodeCode(kid, dynamicTag(secret, kid, tableId, billId));
+  return encodeCode(kid, dynamicTag(dynamicKeyOf(secret), kid, tableId, billId));
 };
 const openBill = (tableId: string, billId: string | null, extra: Document = {}, placeId = own(), index = 0) =>
   billsOf(index).insertOne({ _id: new ObjectId(), placeId, companyId: new ObjectId(), table: { originalTable: { id: tableId } }, floodCloud: { v: 1, key: `${hex(placeId)}|${tableId}`, billId }, ...extra });
@@ -133,8 +133,8 @@ describe('the resolution of the fixed code of a table', () => {
 
   it('is not fooled by a variable code, a code of another table or place, a changed code, or a table that is no longer in the place', async () => {
     const { kid, secret } = await keyOf();
-    notFound(await resolve(encodeCode(kid, dynamicTag(secret, kid, 't1', '0'))));
-    notFound(await resolve(encodeCode(kid, dynamicTag(secret, kid, 't1', 'B1'))));
+    notFound(await resolve(encodeCode(kid, dynamicTag(dynamicKeyOf(secret), kid, 't1', '0'))));
+    notFound(await resolve(encodeCode(kid, dynamicTag(dynamicKeyOf(secret), kid, 't1', 'B1'))));
     notFound(await resolve(encodeCode(kid, staticTag(secret, kid, 'nope', 0))));
     const good = await fixedCode('t1');
     notFound(await resolve(`${good.slice(0, -1)}${good.endsWith('A') ? 'Q' : 'A'}`));
@@ -156,6 +156,14 @@ describe('the resolution of the fixed code of a table', () => {
 describe('the resolution of the variable code of a table', () => {
   beforeEach(async () => {
     await configure('dynamic');
+  });
+
+  it('resolves a code made with the derived key of the till and no longer one made with the secret K of the old rule', async () => {
+    const { kid, secret } = await keyOf();
+    await openBill('t1', 'bill-derived');
+    notFound(await resolve(encodeCode(kid, dynamicTag(secret, kid, 't1', 'bill-derived'))));
+    const reply = await resolve(encodeCode(kid, dynamicTag(dynamicKeyOf(secret), kid, 't1', 'bill-derived')));
+    assert.deepEqual([reply.status, reply.body.data.mode], [200, 'dynamic']);
   });
 
   it('resolves the code of a bill that is open and stops with the bill, with the code of the next bill of the same table different', async () => {

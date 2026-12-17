@@ -141,6 +141,11 @@ export interface TablePaymentsServiceDeps {
   /** The largest amount of one payment in cents (`TABLE_PAYMENTS_MAX_AMOUNT_CENTS`). */
   readonly maxAmountCents: number;
   readonly logger: Logger;
+  /**
+   * Reads the kill switch of the partner API (`partnerApi` of the security policy) **from the database**, never from the copy in memory that another instance may keep for up to 30 seconds. It is asked inside the transaction of a hold and of a confirmation, after the ledger is locked, so
+   * the sweep that follows the switch-off (which locks the same ledger) either finds the hold it released or the hold sees the switch off: no hold is born after the commit of the switch-off. Absent: the surface is on.
+   */
+  readonly partnerApiEnabled?: () => Promise<boolean>;
   /** Clock in epoch milliseconds. */
   readonly now: () => number;
   /** Generator of the ids of new payments. */
@@ -222,6 +227,13 @@ export function createTablePaymentsService(deps: TablePaymentsServiceDeps): Tabl
     return payment;
   };
 
+  /** Refuses (`503`, as the router of the surface) when the partner API is switched off, reading the switch fresh. */
+  const assertSwitchOn = async (): Promise<void> => {
+    if (deps.partnerApiEnabled !== undefined && !(await deps.partnerApiEnabled())) {
+      throw new AppError('SERVICE_UNAVAILABLE');
+    }
+  };
+
   const viewOf = (payment: StoredPayment): TablePaymentView => toTablePaymentView(payment, deps.now());
 
   return {
@@ -266,6 +278,7 @@ export function createTablePaymentsService(deps: TablePaymentsServiceDeps): Tabl
       try {
         const done = await transact(holder, access, placeId, nowMs, async (session, record): Promise<Decision> => {
           await payments.bumpLedger(holder, access, ledgerId, now, session);
+          await assertSwitchOn();
           // The count of the holds of the integrator in the place is read under the lock of its own counter: holds on different tables cannot both pass the cap.
           await payments.bumpCap(holder, access, principal.integratorId, placeId, now, session);
           // The gate of the point of sale is written here, in the transaction of the hold: a store that withdraws its capability (or whose key ended) closes it, so the hold either committed before (and is released by the sweep that follows) or sees it closed.
@@ -371,6 +384,7 @@ export function createTablePaymentsService(deps: TablePaymentsServiceDeps): Tabl
             throw new AppError('NOT_FOUND');
           }
           await payments.bumpLedger(holder, access, found.ledgerId, now, session);
+          await assertSwitchOn();
           const settled = await settle(holder, access, session, record, await ledgerOf(holder, access, found.ledgerId, session), nowMs);
           const self = settled.find((payment) => payment.id.equals(id)) ?? found;
           const plan = planConfirmation(self, body, nowMs);

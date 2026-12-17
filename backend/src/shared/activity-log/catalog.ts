@@ -71,6 +71,7 @@ export const SECURITY_ACTIONS = Object.freeze([
   'integrator.keyAdded',
   'integrator.keyRevoked',
   'integrator.assertionRejected',
+  'dpopProof.replayed',
   'integratorGrant.created',
   'integratorGrant.updated',
   'integratorGrant.revoked',
@@ -225,6 +226,8 @@ const SECURITY_METADATA: Readonly<Record<(typeof SECURITY_ACTIONS)[number], read
   'integrator.keyRevoked': ['name', 'kid'],
   // A client assertion in a valid format named an existing integrator and one of its keys but failed the signature or the claims (`reason`: `signature` or `claims`): once per integrator per hour, never the assertion itself. Resource: the integrator.
   'integrator.assertionRejected': ['kid', 'reason'],
+  // A write on `/partner/v1` carried a DPoP proof of an authenticated integrator that was already used: once per integrator per hour, the ids only (never the `jti` or the proof). Resource: the integrator.
+  'dpopProof.replayed': [],
   // What a group granted to an integrator: written with the group, so its administrators and the PSA read them. `permissions` is the list joined by commas, `placeCount` how many places (0 for all of them), `onBehalf` whether the PSA or a dealer acted for the group, `fields` the names changed by an update.
   'integratorGrant.created': ['integratorId', 'integratorName', 'permissions', 'placeCount', 'onBehalf'],
   'integratorGrant.updated': ['integratorId', 'integratorName', 'permissions', 'placeCount', 'onBehalf', 'fields'],

@@ -14,7 +14,7 @@ import { DEALERS_INDEXES } from './dealers-schema.ts';
 import { SETTINGS_INDEXES } from './settings-schema.ts';
 import { TABLE_PAYMENT_PROVIDERS_INDEXES, TABLE_PAYMENT_REFS_INDEXES } from './table-payments-schema.ts';
 import { TABLE_QR_KEYS_INDEXES } from './table-qr-schema.ts';
-import { INTEGRATOR_ASSERTION_JTIS_INDEXES, INTEGRATOR_GRANTS_INDEXES, INTEGRATOR_TOKENS_INDEXES, INTEGRATORS_INDEXES } from './integrators-schema.ts';
+import { INTEGRATOR_ASSERTION_JTIS_INDEXES, INTEGRATOR_GRANTS_INDEXES, INTEGRATOR_PROOF_JTIS_INDEXES, INTEGRATOR_TOKENS_INDEXES, INTEGRATORS_INDEXES } from './integrators-schema.ts';
 import { MCP_OAUTH_CLIENTS_INDEXES, MCP_OAUTH_GRANTS_INDEXES, MCP_OAUTH_REQUESTS_INDEXES } from './mcp-oauth-schema.ts';
 import { MCP_TOKENS_INDEXES } from './mcp-tokens-schema.ts';
 import { SESSIONS_INDEXES } from './sessions-schema.ts';
@@ -856,6 +856,7 @@ export const COLLECTIONS = {
     integratorGrants: { ownership: 'new', indexes: INTEGRATOR_GRANTS_INDEXES },
     integratorTokens: { ownership: 'new', indexes: INTEGRATOR_TOKENS_INDEXES },
     integratorAssertionJtis: { ownership: 'new', indexes: INTEGRATOR_ASSERTION_JTIS_INDEXES },
+    integratorProofJtis: { ownership: 'new', indexes: INTEGRATOR_PROOF_JTIS_INDEXES },
     // The keys of the QR codes of the tables (step PG2): one active key per place, its secret encrypted with the KEK of the server, and the generation of each table. The code finds its group through the key, so it is in the common database. Ours alone.
     tableQrKeys: { ownership: 'new', indexes: TABLE_QR_KEYS_INDEXES },
     // Where a payment of a table lives (step PG4): `{ _id: paymentId, groupId, placeId, integratorId, createdAt }`, so an operation that names only the id of a payment finds its group. Written when a hold is made, read by every operation on a payment, deleted with the group. Ours alone.

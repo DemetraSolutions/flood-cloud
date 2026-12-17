@@ -16,7 +16,7 @@ final class StoreTableQr {
   static const _path = ['store-context', 'table-qr'];
 
   /// Reads the state of the QR codes (`GET`). Call it at **every start** and at
-  /// every `tableQrKey.rotated` event (the old `K` stops working and the codes
+  /// every `tableQrKey.rotated` event (the old key stops working and the codes
   /// of the open bills must be computed again with the new one).
   ///
   /// Returns [StoreTableQrOff], [StoreTableQrDynamic] (with the key),

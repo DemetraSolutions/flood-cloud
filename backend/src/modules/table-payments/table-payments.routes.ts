@@ -21,7 +21,7 @@ import { TABLE_PAYMENT_CONFIRMATION_BODY_LIMIT, TABLE_PAYMENT_HOLD_BODY_LIMIT, c
  * @returns The route definitions to mount on `/partner/v1`.
  */
 export function createPartnerTablePaymentsRoutes(controller: TablePaymentsController, idempotency: IdempotencyStore, writeLimit: RateLimitRule, readLimit: RateLimitRule): RouteDefinition[] {
-  const write = { kind: 'integrator' as const, permission: 'tablePayments:write' as const };
+  const write = { kind: 'integrator' as const, permission: 'tablePayments:write' as const, singleUseProof: true as const };
   const read = { kind: 'integrator' as const, permission: null };
   const limited = [writeLimit];
   return [

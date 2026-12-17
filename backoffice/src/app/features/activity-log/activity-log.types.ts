@@ -54,6 +54,7 @@ const SECURITY_ACTIONS = [
   'integrator.keyAdded',
   'integrator.keyRevoked',
   'integrator.assertionRejected',
+  'dpopProof.replayed',
   'integratorGrant.created',
   'integratorGrant.updated',
   'integratorGrant.revoked',

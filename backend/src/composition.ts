@@ -67,7 +67,7 @@ import { createDpopRejectedAudit } from './shared/security/dpop-audit.ts';
 import { createNonBrowserGuard } from './shared/security/non-browser-signal.ts';
 import type { NonBrowserGuard } from './shared/security/non-browser-signal.ts';
 import type { SecurityPolicyProvider } from './shared/security/security-policy.ts';
-import { createSecurityPolicyProvider } from './shared/security/security-policy.ts';
+import { createSecurityPolicyProvider, securityPolicyOf } from './shared/security/security-policy.ts';
 import { createAuthController } from './modules/auth/auth.controller.ts';
 import { createAuthRoutes } from './modules/auth/auth.routes.ts';
 import { createAuthService } from './modules/auth/auth.service.ts';
@@ -615,6 +615,8 @@ export function createBackofficeModules(deps: BackofficeDeps): BackofficeModules
   const integratorAccessHook = createTablePaymentsAccessHook({
     refs: createTablePaymentRefsRepository(databases),
     release: createHeldReleaser({ databases, groups, payments: createTablePaymentsRepository(databases), announcer: { announce: (groupId, placeId, seq) => storeEvents.announce(groupId, placeId, seq) }, eventIndexes: tracked(createStoreEventsIndexGuard(databases, logger, now)), now }),
+    logger,
+    now,
   });
   const dealers = createDealersRepository(databases);
   const rules = createRateLimitRules(config);
@@ -1201,7 +1203,7 @@ export function createBackofficeModules(deps: BackofficeDeps): BackofficeModules
   const integratorGrants = createIntegratorGrantsRepository(databases);
   const passwordRecheck = createPasswordRecheck({ users, credentials, activityLog, pepper: config.legacyPasswordPepper });
   const integratorsService = createIntegratorsService({ repository: integratorsRepository, tokens: integratorTokens, passwordRecheck, hook: integratorAccessHook, activityLog, now });
-  const integratorGrantsService = createIntegratorGrantsService({ grants: integratorGrants, integrators: integratorsRepository, places: createGrantPlaces(databases), passwordRecheck, hook: integratorAccessHook, activityLog, now });
+  const integratorGrantsService = createIntegratorGrantsService({ grants: integratorGrants, integrators: integratorsRepository, places: createGrantPlaces(databases, now), passwordRecheck, hook: integratorAccessHook, activityLog, now });
   // The QR codes of the tables (step PG2): the key of a place, the fixed codes, the reprint of a table and what the till reads; the events of the registry tell the till when they change.
   const tableQrService = createTableQrService({
     config: config.tableQr,
@@ -1389,7 +1391,7 @@ export function createPartnerModule(deps: PartnerApiDeps): PartnerModule {
   const tokens = createIntegratorTokensRepository(databases);
   const grants = createIntegratorGrantsRepository(databases);
   const groups = createPartnerGroups(databases);
-  const places = createGrantPlaces(databases);
+  const places = createGrantPlaces(databases, now);
   // The resolution of the codes of the tables (step PG2): the grant is read again on every request, the key and the place too.
   const tableQrResolver = createTableQrResolver({
     config: config.tableQr,
@@ -1409,6 +1411,7 @@ export function createPartnerModule(deps: PartnerApiDeps): PartnerModule {
   const tableBillReader = createTableBillReader(databases);
   const paymentsRepository = createTablePaymentsRepository(databases);
   const partnerGrant = createGrantResolver({ integrators, grants, groups, places, rateLimiter, perGroupPerMinute: config.rateLimitPartnerGroupPerMinute });
+  const settingsRepository = createSettingsRepository(databases);
   const tablePayments = createTablePaymentsService({
     databases,
     resolver: tableQrResolver,
@@ -1426,6 +1429,8 @@ export function createPartnerModule(deps: PartnerApiDeps): PartnerModule {
     integratorPlaceBudget: { bucket: rules.tablePaymentsPerIntegratorPlace.bucket, limit: config.rateLimitTablePaymentsPerIntegratorPlace },
     placeBudget: { bucket: rules.tablePaymentsPerPlace.bucket, limit: config.rateLimitTablePaymentsPerPlace },
     maxAmountCents: config.tablePaymentsMaxAmountCents,
+    // The kill switch is read from the database, never from the copy in memory (up to 30 s old on another instance): a hold or a confirmation is born only while the switch is on, at the moment it is decided.
+    partnerApiEnabled: async () => securityPolicyOf(await settingsRepository.readSecurityPolicy(), config.rateLimitApiSustainedMode, config.securityPolicyForceReport === 'on').partnerApi === 'enabled',
     logger,
     now,
   });
@@ -1433,7 +1438,7 @@ export function createPartnerModule(deps: PartnerApiDeps): PartnerModule {
   const tablePaymentsRoutes = createPartnerTablePaymentsRoutes(createTablePaymentsController(tablePayments), createIdempotencyStore(databases, idempotencyBodyKey(Buffer.from(config.versionHmacKey.reveal(), 'base64')), now), rules.tablePaymentsWritePerIntegrator, rules.tablePaymentsReadPerIntegrator);
   return {
     token: createPartnerTokenEndpoint({ integrators, tokens, rateLimiter, perIntegrator: rules.partnerTokenPerIntegrator, tokenUrl: partnerTokenUrlOf(config.apiPublicBaseUrl), activityLog, apiPublicBaseUrl: config.apiPublicBaseUrl, now }),
-    routes: createPartnerRoutes(createPartnerMe({ integrators, grants, groups, places }), [...createPartnerTableQrRoutes(tableQrResolution), ...createPartnerTableBillsRoutes(tableBills, rules.tablePaymentsReadPerIntegrator), ...tablePaymentsRoutes]),
+    routes: createPartnerRoutes(createPartnerMe({ integrators, grants, groups, places }), [...createPartnerTableQrRoutes(tableQrResolution, rules.tablePaymentsReadPerIntegrator), ...createPartnerTableBillsRoutes(tableBills, rules.tablePaymentsReadPerIntegrator), ...tablePaymentsRoutes]),
     authenticate: createAuthenticateIntegrator({ integrators, tokens, rateLimiter, activityLog, apiPublicBaseUrl: config.apiPublicBaseUrl, defaults: { perMinute: config.partnerApiDefaultRateLimitPerMinute, perDay: config.partnerApiDefaultDailyQuota }, now }),
   };
 }

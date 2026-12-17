@@ -27,6 +27,10 @@ const GOLDEN: readonly Golden[] = [
   ['nuovo integratore', 'integrators-new'],
   ['integrazioni di piattaforma', 'group-settings-integrator-grants', 3],
   ['consenso integratore', 'group-settings-integrator-grants', 3],
+  ['autorizzazione a flood pay', 'group-settings-integrator-grants', 3],
+  ['revoca consenso integratore', 'group-settings-integrator-grants', 3],
+  ['presa visione integratore', 'group-settings-integrator-grants', 3],
+  ['sospendi integratore', 'integrators', 3],
   ['autorizza integratore', 'integrator-grants-new', 3],
   // Creating things
   ['come aggiungo un prodotto', 'products-new'],
@@ -317,6 +321,12 @@ const GOLDEN: readonly Golden[] = [
   ['qr code tavolo', 'place-table-qr', 3],
   ['stampa qr', 'place-table-qr', 3],
   ['flood pay qr', 'place-table-qr', 3],
+  ['pagamento al tavolo', 'place-table-qr', 3],
+  ['ristampare i qr dei tavoli', 'place-table-qr', 3],
+  ['rigenera qr tavolo', 'place-table-qr', 3],
+  ['chiave qr', 'place-table-qr', 3],
+  ['qr variabile', 'place-table-qr', 3],
+  ['come faccio a stampare il qr per il tavolo', 'place-table-qr', 3],
   ['self ordering', 'place-settings-self-ordering', 3],
 
   // Typos

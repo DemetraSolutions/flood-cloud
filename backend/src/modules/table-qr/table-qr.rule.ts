@@ -63,18 +63,32 @@ export function staticTag(key: Buffer, kid: Buffer, tableId: string, gen: number
   return tagOf(key, enc(DOMAIN, RULE_VERSION, 'static', kid.toString('base64url'), tableId, String(gen)));
 }
 
+/** The domain of the derivation of the key of the variable codes (the till's key), different from every tag and reference domain. */
+const DYNAMIC_KEY_DOMAIN = 'flood-table-qr-dynamic-key';
+
 /**
- * The tag of the **variable** code of an open bill: `HMAC-SHA256(K, enc("flood-table-qr", "1", "dynamic", kid, tableId, billId))[0..16)`. It holds nothing stable of the table (no `gen`, no part of the fixed tag), so a variable code never contains the fixed one;
- * it works for as long as the very same bill stays open.
+ * Derives the key of the **variable** codes from the secret of the place: `K_dyn = HMAC-SHA256(K, enc("flood-table-qr-dynamic-key", "1"))`, 32 bytes. It is the only key the server of a point of sale ever gets: it makes variable codes and nothing else (not the fixed codes,
+ * not the references of a bill or of its lines, which stay under `K`), and `K` cannot be computed back from it.
  *
  * @param key The secret `K` of the place (32 bytes).
+ * @returns `K_dyn`, 32 bytes.
+ */
+export function dynamicKeyOf(key: Buffer): Buffer {
+  return createHmac('sha256', key).update(enc(DYNAMIC_KEY_DOMAIN, RULE_VERSION)).digest();
+}
+
+/**
+ * The tag of the **variable** code of an open bill: `HMAC-SHA256(K_dyn, enc("flood-table-qr", "1", "dynamic", kid, tableId, billId))[0..16)`, under the derived key {@link dynamicKeyOf} (never under `K`: the till holds `K_dyn` only). It holds nothing stable of the table
+ * (no `gen`, no part of the fixed tag), so a variable code never contains the fixed one; it works for as long as the very same bill stays open. The caller derives `K_dyn` once and passes it here.
+ *
+ * @param dynamicKey The derived key `K_dyn` of the place (32 bytes), from {@link dynamicKeyOf}.
  * @param kid The public identifier of the key (8 bytes).
  * @param tableId The id of the table.
  * @param billId The canonical id of the bill (`^[A-Za-z0-9_-]{1,64}$`).
  * @returns The 16 bytes of the tag.
  */
-export function dynamicTag(key: Buffer, kid: Buffer, tableId: string, billId: string): Buffer {
-  return tagOf(key, enc(DOMAIN, RULE_VERSION, 'dynamic', kid.toString('base64url'), tableId, billId));
+export function dynamicTag(dynamicKey: Buffer, kid: Buffer, tableId: string, billId: string): Buffer {
+  return tagOf(dynamicKey, enc(DOMAIN, RULE_VERSION, 'dynamic', kid.toString('base64url'), tableId, billId));
 }
 
 /**

@@ -19,7 +19,7 @@ import type { IntegratorToken } from './integrators.types.ts';
 /** `E11000`: a document with the same key already exists. */
 const DUPLICATE_KEY = 11000;
 
-/** Reads and writes `common.integratorTokens` (access tokens as hashes) and `common.integratorAssertionJtis` (the assertions already used). */
+/** Reads and writes `common.integratorTokens` (access tokens as hashes), `common.integratorAssertionJtis` (the assertions already used) and `common.integratorProofJtis` (the DPoP proofs of the writes already used). */
 export interface IntegratorTokensRepository {
   /**
    * Stores an access token.
@@ -56,6 +56,15 @@ export interface IntegratorTokensRepository {
    * @returns `true` when this call is the first use, `false` when the assertion was already used.
    */
   claimAssertion(integratorId: ObjectId, jti: string, expiresAt: Date): Promise<boolean>;
+  /**
+   * Records that a DPoP proof of a write was used, once per integrator (`common.integratorProofJtis`): the second use of the same `jti` is refused by the unique `_id`.
+   *
+   * @param integratorId Id of the integrator.
+   * @param jti The `jti` of the proof.
+   * @param expiresAt When the record can go: after the last moment the proof could still be accepted.
+   * @returns `true` when this call is the first use, `false` when the proof was already used.
+   */
+  claimProof(integratorId: ObjectId, jti: string, expiresAt: Date): Promise<boolean>;
 }
 
 /**
@@ -65,7 +74,19 @@ export interface IntegratorTokensRepository {
  */
 export function createIntegratorTokensRepository(databases: Databases): IntegratorTokensRepository {
   const tokens = (): Collection<TokenDocument> => databases.common().collection<TokenDocument>('integratorTokens');
+  const proofJtis = (): Collection<JtiDocument> => databases.common().collection<JtiDocument>('integratorProofJtis');
   const jtis = (): Collection<JtiDocument> => databases.common().collection<JtiDocument>('integratorAssertionJtis');
+  const claim = async (collection: Collection<JtiDocument>, integratorId: ObjectId, jti: string, expiresAt: Date): Promise<boolean> => {
+    try {
+      await collection.insertOne({ _id: `${integratorId.toHexString()}|${jti}`, integratorId, expiresAt });
+      return true;
+    } catch (error) {
+      if (error instanceof MongoServerError && error.code === DUPLICATE_KEY) {
+        return false;
+      }
+      throw error;
+    }
+  };
   return {
     insert: async (token) => {
       await tokens().insertOne({ _id: token.hash, integratorId: token.integratorId, kid: token.kid, jkt: token.jkt, createdAt: token.createdAt, expiresAt: token.expiresAt });
@@ -84,16 +105,8 @@ export function createIntegratorTokensRepository(databases: Databases): Integrat
       await tokens().deleteMany({ integratorId });
     },
 
-    claimAssertion: async (integratorId, jti, expiresAt) => {
-      try {
-        await jtis().insertOne({ _id: `${integratorId.toHexString()}|${jti}`, integratorId, expiresAt });
-        return true;
-      } catch (error) {
-        if (error instanceof MongoServerError && error.code === DUPLICATE_KEY) {
-          return false;
-        }
-        throw error;
-      }
-    },
+    claimAssertion: (integratorId, jti, expiresAt) => claim(jtis(), integratorId, jti, expiresAt),
+
+    claimProof: (integratorId, jti, expiresAt) => claim(proofJtis(), integratorId, jti, expiresAt),
   };
 }

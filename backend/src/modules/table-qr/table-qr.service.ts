@@ -19,7 +19,7 @@ import type { TableQrEvents } from './table-qr.events.ts';
 import { genOf } from './table-qr.keys.repository.ts';
 import type { TableQrKeysRepository } from './table-qr.keys.repository.ts';
 import type { TableQrPlaceReader } from './table-qr.places.ts';
-import { TABLE_QR_KEY_BYTES, TABLE_QR_KID_BYTES, encodeCode, staticTag } from './table-qr.rule.ts';
+import { TABLE_QR_KEY_BYTES, TABLE_QR_KID_BYTES, dynamicKeyOf, encodeCode, staticTag } from './table-qr.rule.ts';
 import type { NewTableQrKey, TableQrActor, TableQrKey, TableQrMode, TableQrPlace } from './table-qr.types.ts';
 
 /** Tables of a page of the fixed codes when the request does not say. */
@@ -66,12 +66,12 @@ export interface TableQrTablesResult extends TableQrKeyState {
   readonly page: PageInfo;
 }
 
-/** The secret of the key of a place in the dynamic mode, as the till gets it. */
+/** The key of the variable codes of a place in the dynamic mode (`K_dyn`, derived from the secret), as the till gets it. */
 export interface DynamicTableQr {
   readonly mode: 'dynamic';
   readonly keyMissing: false;
   readonly kid: string;
-  /** The secret `K`, 32 bytes in base64url. */
+  /** The derived key `K_dyn` of the place (`dynamicKeyOf`), 32 bytes in base64url: the only key the till gets, never the secret `K`. */
   readonly secret: string;
   readonly baseUrl: string;
 }
@@ -130,7 +130,7 @@ export interface TableQrService {
    */
   regenerateTable(principal: AuthPrincipal, access: GroupAccess, placeId: ObjectId, tableId: string, client: ClientContext): Promise<{ readonly url: string; readonly storeNotified: boolean }>;
   /**
-   * What the server of a point of sale reads to draw the codes (`GET /store-context/table-qr`): `off` when Flood Pay or the payment by QR code is off; in `dynamic` mode the secret of the key of its place, **made now when the place has none** (the explicit need of the till; the only
+   * What the server of a point of sale reads to draw the codes (`GET /store-context/table-qr`): `off` when Flood Pay or the payment by QR code is off; in `dynamic` mode the derived key `K_dyn` of its place (never `K`), **made now when the place has none** (the explicit need of the till; the only
    * read that makes a key); in `static` mode a page of the fixed URLs (computed by the server, the secret does not leave) and no key made. Every read of the secret is written to the log with the key identifier, never the secret.
    *
    * @param store The store principal (its place and group, never a value of the request).
@@ -234,7 +234,7 @@ export function createTableQrService(deps: TableQrServiceDeps): TableQrService {
     const opened = await open(key);
     await keys.markSecretDelivered(key.kid, date());
     await auditFetch(store, client, key.kid, 'dynamic', created);
-    return { mode: 'dynamic', keyMissing: false, kid: key.kid, secret: opened.secret.toString('base64url'), baseUrl: config.baseUrl };
+    return { mode: 'dynamic', keyMissing: false, kid: key.kid, secret: dynamicKeyOf(opened.secret).toString('base64url'), baseUrl: config.baseUrl };
   };
 
   return {

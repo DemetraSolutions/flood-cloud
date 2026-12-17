@@ -1383,7 +1383,7 @@ Oltre ai limiti della chiave: 60 scritture al minuto per chiave (creazioni, modi
 
 Questo capitolo è per i **fornitori di servizi** (per esempio un'app di pagamento al tavolo) che si collegano a **più attività** di Flood Cloud con un'unica integrazione. È diverso dalle API descritte sopra: si usa un'altra famiglia di indirizzi, `https://<host>/partner/v1` *(host da definire)*, e un'autenticazione senza chiavi segrete condivise. Le API pubbliche con `X-Api-Key` non danno accesso a questa famiglia, e viceversa.
 
-> **Stato.** In questa versione sono disponibili l'**ottenimento del token** (`POST /partner/v1/oauth/token`), **`GET /partner/v1/me`**, con cui scopri a quali attività e a quali punti vendita sei stato autorizzato, **`POST /partner/v1/table-codes/resolution`**, che riconosce il tavolo di un QR, e **`POST /partner/v1/table-codes/bill`**, che legge il conto aperto di quel tavolo, e i **pagamenti al tavolo** (`POST /partner/v1/table-codes/payments`, conferma, annullo e letture: vedi «Pagamenti al tavolo»). Un conto accetta un pagamento solo se il locale ha attivato questa funzione con il proprio software di cassa: l'attivazione arriva con un aggiornamento successivo del software del locale e, finché un locale non l'ha attivata, il suo conto risponde `acceptingPayments: false` con `reason: "notAccepting"` e le trattenute sono rifiutate con `409` (vedi «Lettura del conto»).
+> **Stato.** In questa versione sono disponibili l'**ottenimento del token** (`POST /partner/v1/oauth/token`), **`GET /partner/v1/me`**, con cui scopri a quali attività e a quali punti vendita sei stato autorizzato, **`POST /partner/v1/table-codes/resolution`**, che riconosce il tavolo di un QR, e **`POST /partner/v1/table-codes/bill`**, che legge il conto aperto di quel tavolo, e i **pagamenti al tavolo** (`POST /partner/v1/table-codes/payments`, conferma, annullo e letture: vedi «Pagamenti al tavolo»). Un conto accetta un pagamento solo se il locale ha attivato questa funzione con il proprio software di cassa: l'attivazione arriva con un aggiornamento successivo del software del locale e, finché un locale non l'ha attivata, il suo conto risponde `acceptingPayments: false` con `reason: "notAccepting"` e le trattenute sono rifiutate con `409` (vedi `POST /partner/v1/table-codes/bill`).
 
 ### Come si ottiene l'accesso
 1. **Contatta Flood Cloud** e accetta i termini per gli integratori. Flood registra la tua azienda (nome, ragione sociale, **contatto per la sicurezza**, versione dei termini accettata), i **permessi massimi** che le attività potranno concederti e, se concordato, i limiti e l'**elenco degli indirizzi IP** dai quali chiamerai.
@@ -1439,7 +1439,7 @@ Intestazione (esattamente questi tre membri): `typ` = `dpop+jwt`, `alg` = `ES256
 | `jti` | identificativo casuale di 16–64 caratteri `A-Za-z0-9_-` |
 | `ath` | **solo nelle chiamate con un token**: SHA-256 del token, in base64url senza riempimento. **Non** va inserito nella richiesta del token |
 
-La prova va nell'header `DPoP` (al massimo 2048 caratteri, una sola prova per richiesta). Si fa una prova **nuova per ogni richiesta**.
+La prova va nell'header `DPoP` (al massimo 2048 caratteri, una sola prova per richiesta). Si fa una prova **nuova per ogni richiesta**. Sulle chiamate che **scrivono** (`POST /partner/v1/table-codes/payments`, `POST /partner/v1/table-payments/{id}/confirmation`, `DELETE /partner/v1/table-payments/{id}`) una prova vale **una sola volta**: se il suo `jti` è già stato usato la risposta è `401 INVALID_DPOP_PROOF`, la stessa di una prova non valida. Questo vale anche per un nuovo tentativo della stessa richiesta (stessa `Idempotency-Key`, stesso corpo): serve sempre una prova **nuova**, con un `jti` e un `iat` nuovi. Le letture non hanno questo vincolo.
 
 Codice di esempio (Node.js, `node:crypto` e `fetch`) per costruire entrambe le firme:
 ```js
@@ -1558,7 +1558,7 @@ Mostra chi sei e a che cosa sei stato autorizzato. Non richiede alcun permesso.
     ]
   } }
   ```
-  Una voce per ogni attività che ti ha autorizzato (al massimo 200). `places: null` significa **tutti** i punti vendita dell'attività, anche quelli aperti in futuro; altrimenti l'elenco dei soli punti vendita autorizzati. `permissions` sono i permessi che valgono davvero adesso. Un'attività sospesa o chiusa, un consenso revocato o un punto vendita eliminato non compaiono. Lo stato è riletto a ogni richiesta: non memorizzarlo a lungo.
+  Una voce per ogni attività che ti ha autorizzato (al massimo 200). `places: null` significa **tutti** i punti vendita dell'attività, anche quelli aperti in futuro; altrimenti l'elenco dei soli punti vendita autorizzati. `permissions` sono i permessi che valgono davvero adesso. Un'attività sospesa o chiusa, un consenso revocato o un punto vendita eliminato o **non attivo** (disattivato dall'attività, con il servizio scaduto o la cui azienda è stata eliminata) non compaiono: per te un punto vendita non attivo non esiste, e ogni chiamata che lo riguarda risponde `404` finché non torna attivo. Lo stato è riletto a ogni richiesta: non memorizzarlo a lungo.
 
 ### POST /partner/v1/table-codes/resolution
 Trasforma il **codice** letto dal QR di un tavolo nel tavolo a cui appartiene, **se il codice vale adesso**. Serve il permesso `tableBills:read`.
@@ -1595,10 +1595,11 @@ Il QR di un tavolo contiene un indirizzo del tipo `https://<indirizzo di pagamen
   ```
   `place.id` è lo stesso identificativo che leggi in `GET /me`. I nomi sono testi semplici di al più 120 caratteri, senza caratteri di controllo né invisibili. La risposta non è memorizzabile in cache (`Cache-Control: no-store`) ed è valida **adesso**: non conservarla, risolvi di nuovo quando serve.
 - **Il codice non è un segreto.** Identifica un tavolo ma non autorizza nulla da solo: puoi leggere i conti e fare pagamenti solo con il consenso dell'attività e nei limiti dei tuoi permessi. Chi fotografa un QR non ottiene più di quello che hai già tu. Evita comunque di scriverli nei log.
-- **`404 NOT_FOUND` uniforme.** Per qualunque motivo il codice non risolve (non valido, sconosciuto, non più valido, tavolo o conto non più esistente, QR di un conto ormai chiuso, servizio di pagamento non attivo nel locale, attività o punto vendita per cui non sei autorizzato) la risposta è **sempre la stessa**: non distingue le cause e non rivela se un'attività esiste. Un codice con una forma sbagliata è anch'esso un `404`, non un `422`.
+- **`404 NOT_FOUND` uniforme.** Per qualunque motivo il codice non risolve (non valido, sconosciuto, non più valido, tavolo o conto non più esistente, QR di un conto ormai chiuso, servizio di pagamento non attivo nel locale, punto vendita non attivo, attività o punto vendita per cui non sei autorizzato) la risposta è **sempre la stessa**: non distingue le cause e non rivela se un'attività esiste. Un codice con una forma sbagliata è anch'esso un `404`, non un `422`.
   - Subito dopo l'apertura di un conto il suo QR può dare `404` per qualche secondo, perché il locale deve ancora comunicarlo: mostra «riprova tra qualche secondo» e ripeti, senza insistere in ciclo.
-- **`429` sui fallimenti.** Oltre ai limiti generali, le risoluzioni **fallite** sono contate: per integratore (**600 al minuto** salvo accordi diversi) e per punto vendita (**120 al minuto**, da chiunque arrivino). Il fallimento che supera il limite riceve `429 RATE_LIMITED` con `Retry-After`: attendi quei secondi. Un codice che risolve **non** viene mai contato né rifiutato, quindi un tuo cliente onesto non viene bloccato da chi indovina codici; non ripetere in ciclo i codici che danno `404`.
-- **Altri errori:** `401 UNAUTHENTICATED` o `INVALID_DPOP_PROOF`, `403 FORBIDDEN` (non hai `tableBills:read`), `422 VALIDATION_ERROR` (corpo non JSON valido, `code` mancante o più lungo di 256 caratteri, proprietà non previste), `429`, `503 SERVICE_UNAVAILABLE` (servizio sospeso temporaneamente, riprova dopo `Retry-After`).
+- **`429` sui fallimenti.** Oltre ai limiti generali, le risoluzioni **fallite** sono contate: per integratore (**600 al minuto** salvo accordi diversi) e per punto vendita (**120 al minuto**, da chiunque arrivino). Il fallimento che supera il limite riceve `429 RATE_LIMITED` con `Retry-After`: attendi quei secondi. Un codice che risolve **non** viene mai contato tra i fallimenti, quindi un tuo cliente onesto non viene bloccato da chi indovina codici; non ripetere in ciclo i codici che danno `404`.
+- **Limite di letture.** Ogni risoluzione, riuscita o no, conta anche nel limite di **600 letture al minuto** che condivide con la lettura del conto e dei pagamenti (vedi «Limiti dei pagamenti»): oltre, `429 RATE_LIMITED` con `Retry-After`.
+- **Altri errori:** `401 UNAUTHENTICATED` o `INVALID_DPOP_PROOF`, `403 FORBIDDEN` (non hai `tableBills:read`), `422 VALIDATION_ERROR` (corpo non JSON valido, `code` mancante o più lungo di 256 caratteri, proprietà non previste), `429`, `503 SERVICE_UNAVAILABLE` (servizio sospeso o non disponibile temporaneamente: riprova dopo `Retry-After`, se presente, o più tardi).
 
 ### POST /partner/v1/table-codes/bill
 Legge il **conto aperto** del tavolo a cui porta un codice. Serve il permesso `tableBills:read`. Il codice è lo stesso della risoluzione e si riconosce con le **stesse regole**: stesso `404` uniforme e stessi limiti sui fallimenti (vedi sopra), perché la lettura del conto non è più permissiva della risoluzione. Non c'è bisogno di chiamare prima `resolution`: questa risposta contiene già punto vendita, tavolo e modalità.
@@ -1761,7 +1762,7 @@ Qui il locale ha applicato uno sconto di 1,50 € al conto (`adjustmentCents` ne
 |---|---|
 | `place`, `table`, `mode` | come nella risoluzione |
 | `open` | `true` se il tavolo ha un conto aperto; `false` (con `bill: null`) se non ne ha |
-| `bill.ref` | identificativo **opaco** di questo conto (22 caratteri), stabile finché il conto resta aperto; cambia se il tavolo viene chiuso e riaperto. `null` quando il conto è `notSynced` e non è leggibile. Non interpretarlo |
+| `bill.ref` | identificativo **opaco** di questo conto (22 caratteri), stabile finché il conto resta aperto; cambia se il tavolo viene chiuso e riaperto, e anche se l'attività sostituisce la chiave dei QR del punto vendita (vedi «`ETag` e righe»). `null` quando il conto è `notSynced` e non è leggibile. Non interpretarlo |
 | `bill.currency` | valuta, codice di tre lettere maiuscole (per esempio `EUR`) |
 | `bill.lines` | le righe del conto (sotto); vuota se il conto non ha righe o non sono leggibili |
 | `bill.totalCents` | **totale del conto in centesimi, come calcolato dalla cassa del locale**. È l'importo che fa fede |
@@ -1817,11 +1818,12 @@ Le ragioni si valutano **in quest'ordine** e vale la prima:
 - Per pagare serve **sempre** l'`ETag`: lo passi in `If-Match` alla trattenuta (vedi «Pagamenti al tavolo»).
 - L'`ETag` è del conto, non una promessa di validità nel tempo: non memorizzare conti a lungo.
 - Il `ref` è lo stesso per tutta la vita del conto; un conto nuovo sullo stesso tavolo ha un `ref` diverso.
+- **Sostituzione della chiave dei QR.** Se l'attività sostituisce la chiave dei QR del punto vendita (per esempio dopo aver ristampato tutti i QR), i vecchi codici non valgono più (`404`) e, rileggendo il conto con un codice nuovo, `ref`, `lineId` ed `ETag` sono diversi anche se il conto è lo stesso: usa solo quelli della nuova lettura. Le trattenute e i pagamenti fatti prima **restano validi** e si confermano, annullano e leggono come sempre; il loro `billRef` può essere diverso dal `ref` del conto letto dopo.
 
 #### Errori e limiti
 - **`404 NOT_FOUND` uniforme.** Per qualunque motivo il codice non risolve, come per `resolution`: la risposta è sempre la stessa e non rivela se un'attività esiste. Un tavolo senza conto **non** è un `404`: è `200` con `open: false`.
-- **`429`.** Valgono gli stessi limiti sui fallimenti della risoluzione (un `404` conta, una lettura riuscita no), i limiti generali e un limite di letture (600 al minuto, condiviso con la lettura dei pagamenti). Rispetta `Retry-After`.
-- **Altri errori:** `401`, `403` (non hai `tableBills:read`), `422` (corpo non valido), `503` (servizio sospeso temporaneamente o lettura troppo lenta: riprova dopo `Retry-After` o più tardi).
+- **`429`.** Valgono gli stessi limiti sui fallimenti della risoluzione (un `404` conta, una lettura riuscita no), i limiti generali e un limite di letture (600 al minuto, condiviso con la risoluzione dei codici e la lettura dei pagamenti). Rispetta `Retry-After`.
+- **Altri errori:** `401`, `403` (non hai `tableBills:read`), `422` (corpo non valido), `503` (servizio sospeso temporaneamente o lettura troppo lenta: riprova dopo `Retry-After`, se presente, o più tardi).
 - **Frequenza di lettura.** Non rileggere il conto in ciclo serrato: se vuoi tenere aggiornata la pagina del cliente, rileggilo a intervalli di qualche secondo e confronta l'`ETag`. Ogni lettura conta nei tuoi limiti al minuto.
 - **Dati.** Il conto mostra solo righe, importi e stato dei pagamenti: **nessun dato del cliente, dell'operatore o note del locale**.
 
@@ -1848,7 +1850,7 @@ Ogni risposta ha `Cache-Control: no-store`. Vedi i pagamenti **solo tu**: un pag
 #### POST /partner/v1/table-codes/payments
 Trattiene un importo del conto del tavolo a cui porta il codice. Il codice si riconosce come per la lettura del conto (stesso `404` uniforme e stessi limiti sui fallimenti).
 - **Intestazioni obbligatorie:**
-  - `Idempotency-Key`: un UUID nuovo per ogni tentativo di pagamento. Se non sai se la richiesta è arrivata (timeout, errore di rete), **ripetila con la stessa chiave e lo stesso corpo**: ottieni lo stesso pagamento (nello stato in cui si trova adesso), mai un secondo. La chiave vale 24 ore; con la stessa chiave e un corpo diverso ricevi `409`. Se la prima richiesta non si è mai conclusa la chiave resta riservata fino alla scadenza: in quel caso ritrova il pagamento con `GET /partner/v1/table-payments?placeId=…&reference=…`.
+  - `Idempotency-Key`: un UUID nuovo per ogni tentativo di pagamento. Se non sai se la richiesta è arrivata (timeout, errore di rete), **ripetila con la stessa chiave, lo stesso corpo e una prova DPoP nuova** (nuovo `jti` e nuovo `iat`: una prova già usata dà `401 INVALID_DPOP_PROOF`): ottieni lo stesso pagamento (nello stato in cui si trova adesso), mai un secondo. La chiave vale 24 ore; con la stessa chiave e un corpo diverso ricevi `409`. Se la prima richiesta non si è mai conclusa la chiave resta riservata fino alla scadenza: in quel caso ritrova il pagamento con `GET /partner/v1/table-payments?placeId=…&reference=…`.
   - `If-Match`: l'`ETag` del conto **esattamente come l'hai letto**, virgolette comprese (per esempio `"Q3m0n2gqkq9bYb3m1l0Z8A.7"`). Un solo valore: elenchi, `W/"…"` e `*` non sono ammessi. Mancante o malformato: `422`; il conto è cambiato dopo la tua lettura: `412`; è un altro conto (il tavolo è stato chiuso e riaperto): `409`.
 - **Corpo** (al più 16 KB, JSON, nessun'altra proprietà):
 
@@ -1919,7 +1921,7 @@ Trattiene un importo del conto del tavolo a cui porta il codice. Il codice si ri
   | `payment` / `billLimit` | il conto ha già raggiunto il numero massimo di pagamenti (100) |
   | `Idempotency-Key` / `reused` | stessa chiave con un corpo diverso |
   | `Idempotency-Key` / `pending` | stessa chiave e stesso corpo di una richiesta che non si è mai conclusa: ritrova il pagamento per `reference` |
-- **`422`:** campi del corpo non validi o non previsti; `Idempotency-Key` o `If-Match` mancanti o malformati (`field` `Idempotency-Key` o `If-Match`); `amountCents` o `tipCents` oltre i massimi (`maximum`); `lines.N.lineId` / `unknown` (riga che non è del conto letto); `lines.N.quantity` / `incorrect` (quantità non ammessa); `amountCents` / `incorrect` (importo diverso dalla somma delle righe). **`412`:** il conto è cambiato dopo la tua lettura: rileggilo, mostra al cliente il conto aggiornato e riprova con il nuovo `ETag`.
+- **`422`:** campi del corpo non validi o non previsti; `Idempotency-Key` o `If-Match` mancanti o malformati (`field` `Idempotency-Key` o `If-Match`); `amountCents` o `tipCents` oltre i massimi (`maximum`); `lines.N.lineId` / `unknown` (riga che non è del conto letto); `lines.N.quantity` / `incorrect` (quantità non ammessa); `amountCents` / `incorrect` (importo diverso dalla somma delle righe). **`412`:** il conto è cambiato dopo la tua lettura: rileggilo, mostra al cliente il conto aggiornato e riprova con il nuovo `ETag`. **`503`:** il servizio è sospeso o non disponibile temporaneamente; non hai ottenuto una trattenuta, quindi **non addebitare il cliente**: riprova più tardi (dopo `Retry-After`, se presente) con la stessa `Idempotency-Key`, lo stesso corpo e una prova DPoP nuova.
 
 #### POST /partner/v1/table-payments/{id}/confirmation
 Dichiari che hai **incassato** il pagamento trattenuto. Corpo (al più 2 KB, nessun'altra proprietà):
@@ -1928,14 +1930,16 @@ Dichiari che hai **incassato** il pagamento trattenuto. Corpo (al più 2 KB, nes
 ```
 - `method`: `electronic` (carta o portafoglio elettronico) o `voucher` (buono). `providerReference`: il riferimento dell'incasso presso il tuo provider, 1–128 caratteri stampabili senza spazi; **deve essere diverso per ogni pagamento tuo** (un riferimento già usato per un altro tuo pagamento è `409`).
 - **Risposta `200`** con il pagamento: `status: "confirmed"`, `method`, `providerReference`, `confirmedAt`.
-- Ripetere la **stessa** conferma (stesso `method` e `providerReference`) è sicuro: `200` con lo stesso pagamento. Una conferma con un **altro** riferimento su un pagamento già confermato è `409` (`providerReference` / `alreadyConfirmed`).
-- **Se hai confermato in ritardo.** La trattenuta dura 5 minuti. Se l'incasso del cliente ha richiesto più tempo, **puoi ancora confermare fino a 10 minuti dopo la scadenza**: il locale accetta il pagamento solo se il conto è ancora lo stesso, l'importo è ancora disponibile e le righe sono ancora libere. Se non lo è, la risposta è `409` (`payment` / `holdExpired`): **devi rimborsare il cliente**. Oltre i 10 minuti dalla scadenza la risposta è sempre `409` `holdExpired`.
-- Un pagamento annullato (`released`) non si può confermare: `409` (`payment` / `released`).
+- Ripetere la **stessa** conferma (stesso `method` e `providerReference`, con una prova DPoP nuova) è sicuro: `200` con lo stesso pagamento. Una conferma con un **altro** riferimento su un pagamento già confermato è `409` (`providerReference` / `alreadyConfirmed`).
+- **Se hai confermato in ritardo.** La trattenuta dura 5 minuti. Se l'incasso del cliente ha richiesto più tempo, **puoi ancora confermare fino a 10 minuti dopo la scadenza**: la conferma è accettata solo se il conto è ancora lo stesso, l'importo è ancora disponibile e le righe sono ancora libere. Non conta, invece, se nel frattempo il locale ha disattivato i pagamenti dal tavolo o il suo software di cassa è stato scollegato: hai già incassato, e il locale riceve il pagamento e lo applica (o lo rifiuta con il suo esito). Se non lo è, la risposta è `409` (`payment` / `holdExpired`): **devi rimborsare il cliente**. Oltre i 10 minuti dalla scadenza la risposta è sempre `409` `holdExpired`.
+- Un pagamento annullato (`released`) non si può confermare: `409` (`payment` / `released`). Succede anche se, prima della tua conferma, Flood ha rilasciato la trattenuta (vedi sotto, «Il pagamento: campi e stati»): **rimborsa il cliente**.
+- **Dopo la trattenuta il tavolo può cambiare.** Se nel frattempo il tavolo viene tolto dalla sala del locale, o il locale disattiva i QR o il servizio di pagamento, la conferma e l'annullo della trattenuta già fatta funzionano ancora (nuove letture e trattenute su quel tavolo, invece, rispondono `404`). Se invece il punto vendita non è più attivo o non sei più autorizzato, anche la conferma risponde `404`: **rimborsa il cliente** e, se serve, contatta il locale.
+- **`503`:** il servizio è sospeso o non disponibile temporaneamente e la conferma non è riuscita. Ripetila con lo stesso `method` e `providerReference` e una prova DPoP nuova (è sicuro; dopo `Retry-After`, se presente) entro i 10 minuti dalla scadenza della trattenuta; se la trattenuta nel frattempo risulta `released` o la conferma non è più possibile, **rimborsa il cliente**.
 
 #### DELETE /partner/v1/table-payments/{id}
 Annulla una trattenuta **non confermata**: l'importo torna subito disponibile sul conto. Nessun corpo.
 - **Risposta `200`** con il pagamento (`status: "released"`).
-- Ripetibile: se la trattenuta è già annullata o scaduta la risposta è `200` con lo stato in cui si trova, senza altri effetti.
+- Ripetibile (con una prova DPoP nuova): se la trattenuta è già annullata o scaduta la risposta è `200` con lo stato in cui si trova, senza altri effetti.
 - Un pagamento già confermato non si annulla: `409` (`providerReference` / `alreadyConfirmed`). Se hai incassato e vuoi tornare indietro, **rimborsa tu il cliente presso il tuo provider**.
 
 #### GET /partner/v1/table-payments/{id} e GET /partner/v1/table-payments
@@ -1978,7 +1982,7 @@ Annulla una trattenuta **non confermata**: l'importo torna subito disponibile su
 | `released` | trattenuta annullata (da te o da Flood) | niente da rimborsare se non hai incassato |
 | `expired` | la trattenuta è scaduta senza conferma | se hai già incassato, prova a confermare (sopra) altrimenti **rimborsa** |
 
-Flood rilascia da sola le tue trattenute non confermate (stato `released`) se il tuo accesso viene sospeso o revocato, se un'attività revoca o riduce il tuo consenso, o se il locale disattiva i pagamenti dal tavolo: i pagamenti già confermati non si toccano. Il locale **applica** il pagamento confermato al conto del tavolo e te lo comunica con l'**esito**: `applied` o `rejected`. Finché non risponde il pagamento resta `confirmed` e, dopo 10 minuti, `overdue`: per conoscere l'esito rileggi il pagamento con `GET` (o con l'elenco).
+Flood rilascia da sola le tue trattenute non confermate (stato `released`) se il tuo accesso viene sospeso o revocato, se un'attività revoca o riduce il tuo consenso, se il locale disattiva i pagamenti dal tavolo o il suo software di cassa viene scollegato, o se Flood sospende temporaneamente questo servizio: i pagamenti già confermati non si toccano. Il locale **applica** il pagamento confermato al conto del tavolo e te lo comunica con l'**esito**: `applied` o `rejected`. Finché non risponde il pagamento resta `confirmed` e, dopo 10 minuti, `overdue`: per conoscere l'esito rileggi il pagamento con `GET` (o con l'elenco).
 
 **Esito `applied`.** Il locale ha registrato il pagamento (importo e mancia) sul conto: rileggendo il conto, `paidCents` lo comprende. **Esito `rejected`.** Il locale non ha potuto applicarlo e **tu devi rimborsare il cliente**; il pagamento non conta più nel conto, quindi l'importo e le righe tornano pagabili. `outcome.reason` dice perché:
 
@@ -1996,15 +2000,15 @@ Un pagamento `applied` o `rejected` è definitivo: l'esito non cambia più.
 #### Che cosa devi fare (obblighi del pagamento)
 - **Addebita il cliente solo dopo aver ricevuto `201` dalla trattenuta**, mai prima, e solo per `amountCents + tipCents`.
 - **Conferma subito** dopo l'incasso e comunque **entro 10 minuti dalla scadenza** della trattenuta.
-- **Rimborsa il cliente** se la conferma risponde `409` `holdExpired`, se il pagamento diventa `rejected`, o se risulta `expired` dopo che hai incassato e non riesci a confermarlo.
-- **Non ripetere un pagamento con una nuova `Idempotency-Key` se non sai com'è finito il precedente:** ritrovalo con `GET /partner/v1/table-payments?placeId=…&reference=…` (o ripeti la stessa richiesta con la stessa chiave) e controlla lo `status`.
+- **Rimborsa il cliente** se la conferma risponde `409` `holdExpired` o `released`, se il pagamento diventa `rejected`, o se risulta `expired` dopo che hai incassato e non riesci a confermarlo.
+- **Non ripetere un pagamento con una nuova `Idempotency-Key` se non sai com'è finito il precedente:** ritrovalo con `GET /partner/v1/table-payments?placeId=…&reference=…` (o ripeti la stessa richiesta con la stessa chiave e una prova DPoP nuova) e controlla lo `status`.
 - **Un `reference` e un `providerReference` per ogni pagamento**, mai riutilizzati. Il `reference` **non deve contenere dati personali** del cliente.
 - **Rileggi il conto** (e mostra al cliente l'importo aggiornato) prima di ogni nuova trattenuta e dopo ogni `409` o `412`.
 - Non tenere trattenute inutilizzate: annullale (`DELETE`) se il cliente rinuncia.
 - Se vedi `overdue: true`, non lasciare il cliente nel dubbio: contatta il locale.
 
 #### Limiti dei pagamenti
-Oltre ai limiti generali: **massimo 3 trattenute attive per tavolo**, **10 per te in ogni punto vendita**, **100 pagamenti per conto**; **120 operazioni di scrittura al minuto** (trattenute, conferme e annulli insieme); **60 trattenute al minuto per punto vendita** per integratore (e un tetto complessivo per punto vendita per tutti gli integratori); **600 letture al minuto** (pagamenti e conti insieme). Valori indicativi, salvo accordi diversi. Oltre: `429` con `Retry-After`. Importo massimo di un pagamento: 5000 € salvo accordi diversi.
+Oltre ai limiti generali: **massimo 3 trattenute attive per tavolo**, **10 per te in ogni punto vendita**, **100 pagamenti per conto**; **120 operazioni di scrittura al minuto** (trattenute, conferme e annulli insieme); **60 trattenute al minuto per punto vendita** per integratore (e un tetto complessivo per punto vendita per tutti gli integratori); **600 letture al minuto** (risoluzioni dei codici, conti e pagamenti insieme). Valori indicativi, salvo accordi diversi. Oltre: `429` con `Retry-After`. Importo massimo di un pagamento: 5000 € salvo accordi diversi.
 
 ### Limiti di utilizzo
 - **Richieste:** per integratore, **60 al minuto** e **10 000 al giorno** (giorno UTC), salvo valori diversi concordati. Ogni risposta riporta `RateLimit-Limit`, `RateLimit-Remaining` e `RateLimit-Reset` (secondi alla riapertura della finestra). Oltre il limite al minuto: `429` con codice `RATE_LIMITED` e `Retry-After`; oltre la quota giornaliera: `429` con codice `QUOTA_EXCEEDED` e `Retry-After` fino a mezzanotte UTC.
@@ -2020,16 +2024,16 @@ Stesso formato delle altre API: `{ "error": { "code": "…", "message": "…" } 
 | Stato | `error.code` | Significato |
 |---|---|---|
 | `401` | `UNAUTHENTICATED` | token assente, scaduto, sconosciuto, non legato alla chiave della prova, integratore non attivo, chiave revocata o scaduta, indirizzo IP non ammesso, oppure schema diverso da `DPoP`. **Sempre la stessa risposta**: chiedi un token nuovo e, se l'errore resta, contatta Flood |
-| `401` | `INVALID_DPOP_PROOF` | prova DPoP assente o non valida (header `WWW-Authenticate: DPoP algs="ES256"`) |
+| `401` | `INVALID_DPOP_PROOF` | prova DPoP assente o non valida, oppure già usata su una chiamata che scrive (trattenuta, conferma, annullo): ogni tentativo, anche con la stessa `Idempotency-Key`, vuole una prova nuova (header `WWW-Authenticate: DPoP algs="ES256"`) |
 | `403` | `FORBIDDEN` | l'operazione richiede un permesso che non fa parte di quelli che Flood ti ha assegnato |
-| `404` | `NOT_FOUND` | la risorsa non esiste **o non sei autorizzato** per quell'attività o punto vendita: le due situazioni non si distinguono |
+| `404` | `NOT_FOUND` | la risorsa non esiste, il punto vendita non è attivo **o non sei autorizzato** per quell'attività o punto vendita: le situazioni non si distinguono |
 | `405` | `METHOD_NOT_ALLOWED` | metodo non previsto (metodi ammessi nell'header `Allow`) |
 | `409` | `CONFLICT` | la richiesta è in conflitto con lo stato del conto o del pagamento (`details` dice quale: vedi «Pagamenti al tavolo») |
 | `412` | `PRECONDITION_FAILED` | il conto è cambiato dopo la tua lettura (`If-Match` non più valido): rileggilo |
 | `413` | `PAYLOAD_TOO_LARGE` | corpo oltre il limite (16 KB per una trattenuta, 2 KB per una conferma) |
 | `422` | `VALIDATION_ERROR` | corpo, parametri o intestazioni non validi o non previsti (`details` indica il campo) |
 | `429` | `RATE_LIMITED` / `QUOTA_EXCEEDED` | limite al minuto o quota giornaliera superati |
-| `503` | `SERVICE_UNAVAILABLE` | il servizio è sospeso temporaneamente; riprova dopo `Retry-After` |
+| `503` | `SERVICE_UNAVAILABLE` | il servizio è sospeso o non disponibile temporaneamente; riprova dopo `Retry-After`, se presente, o più tardi. Una trattenuta (con la stessa `Idempotency-Key`) o una conferma (con lo stesso riferimento) si può ripetere senza rischio di doppioni, **con una prova DPoP nuova** |
 | `500` | `INTERNAL_ERROR` | errore del servizio; riprova più tardi |
 
 Ogni risposta contiene `X-Request-Id`: indicalo quando contatti l'assistenza. Le risposte non sono memorizzabili in cache e non hanno intestazioni CORS: queste API si chiamano **solo da server a server**.

@@ -61,8 +61,9 @@ export interface TablePaymentRefsRepository {
    * @param integratorId The integrator, or `null`.
    * @param after The last group of the previous page, `null` for the first.
    * @param limit How many groups at most.
+   * @param since Only the payments made at or after this instant count (none: all of them). A hold lives minutes, so the release for every integrator looks only at the recent ones.
    */
-  groupsOf(integratorId: ObjectId | null, after: ObjectId | null, limit: number): Promise<ObjectId[]>;
+  groupsOf(integratorId: ObjectId | null, after: ObjectId | null, limit: number, since?: Date): Promise<ObjectId[]>;
   /**
    * Claims the `providerReference` of a confirmation for a payment, over all the groups: one collection at the provider belongs to one payment of the integrator. Claiming again for the same payment changes nothing.
    *
@@ -105,10 +106,10 @@ export function createTablePaymentRefsRepository(databases: Databases): TablePay
       const found = await bounded(() => refs().findOne({ _id: id }, { projection: { groupId: 1, placeId: 1, integratorId: 1 }, maxTimeMS: LIST_MAX_TIME_MS }));
       return found === null ? null : { id, groupId: found['groupId'] as ObjectId, placeId: found['placeId'] as ObjectId, integratorId: found['integratorId'] as ObjectId };
     },
-    groupsOf: async (integratorId, after, limit) => {
+    groupsOf: async (integratorId, after, limit, since) => {
       const found = await bounded(() =>
         refs()
-          .aggregate([{ $match: { ...(integratorId === null ? {} : { integratorId }), ...(after === null ? {} : { groupId: { $gt: after } }) } }, { $group: { _id: '$groupId' } }, { $sort: { _id: 1 } }, { $limit: limit }], { maxTimeMS: LIST_MAX_TIME_MS })
+          .aggregate([{ $match: { ...(integratorId === null ? {} : { integratorId }), ...(since === undefined ? {} : { createdAt: { $gte: since } }), ...(after === null ? {} : { groupId: { $gt: after } }) } }, { $group: { _id: '$groupId' } }, { $sort: { _id: 1 } }, { $limit: limit }], { maxTimeMS: LIST_MAX_TIME_MS })
           .toArray(),
       );
       return found.map((row) => row['_id'] as ObjectId);

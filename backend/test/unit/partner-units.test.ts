@@ -147,9 +147,48 @@ describe('the routes of the partner surface', () => {
   it('refuses a missing or foreign permission, extra fields, a missing authentication or rate limit', () => {
     assert.match(message([integratorRoute({ auth: { kind: 'integrator' } })], options()), /integrator route declares a permission/);
     assert.match(message([integratorRoute({ auth: { kind: 'integrator', permission: 'places:read' } })], options()), /integrator route declares a permission/);
-    assert.match(message([integratorRoute({ auth: { kind: 'integrator', permission: null, group: true } })], options()), /nothing but its kind and its permission/);
+    assert.match(message([integratorRoute({ auth: { kind: 'integrator', permission: null, group: true } })], options()), /nothing but its kind, its permission, singleUseProof and readOnly/);
     assert.match(message([integratorRoute()], options({ authenticate: undefined })), /needs an authenticate middleware/);
     assert.match(message([integratorRoute()], options({ rateLimit: undefined })), /needs the rateLimit dependencies/);
+    assert.match(message([integratorRoute({ auth: { kind: 'integrator', permission: null, singleUseProof: false } })], options()), /singleUseProof and readOnly are true or absent/);
+    assert.match(message([integratorRoute({ auth: { kind: 'integrator', permission: null, readOnly: false } })], options()), /singleUseProof and readOnly are true or absent/);
+    assert.match(message([integratorRoute({ method: 'POST', auth: { kind: 'integrator', permission: null, singleUseProof: true, readOnly: true } })], options()), /singleUseProof or readOnly, not both/);
+  });
+
+  it('makes every route that is not a GET say whether it writes (singleUseProof) or only reads (readOnly), and marks the single-use ones before the authentication', async () => {
+    for (const method of ['POST', 'PUT', 'PATCH', 'DELETE']) {
+      assert.match(message([integratorRoute({ method })], options()), /not a GET declares singleUseProof \(it writes\) or readOnly \(it only reads\)/);
+    }
+    const seen: unknown[] = [];
+    const router = express.Router();
+    mountRoutes(
+      router,
+      [
+        integratorRoute({ method: 'POST', path: '/write', auth: { kind: 'integrator', permission: null, singleUseProof: true }, handler: (_req: unknown, res: express.Response) => res.end() }),
+        integratorRoute({ method: 'POST', path: '/lookup', auth: { kind: 'integrator', permission: null, readOnly: true }, handler: (_req: unknown, res: express.Response) => res.end() }),
+        integratorRoute({ path: '/read', handler: (_req: unknown, res: express.Response) => res.end() }),
+      ],
+      options({
+        authenticate: (_req: unknown, res: express.Response, next: () => void) => {
+          seen.push(res.locals.singleUseProof);
+          res.locals.integrator = { integratorId: new ObjectId(), maxPermissions: new Set() } as never;
+          next();
+        },
+      }),
+    );
+    const server = await new Promise<import('node:http').Server>((resolve) => {
+      const listening = express().use(router).listen(0, () => resolve(listening));
+    });
+    try {
+      const base = `http://127.0.0.1:${String((server.address() as { port: number }).port)}`;
+      const post = (path: string) => fetch(`${base}${path}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' });
+      await fetch(`${base}/read`);
+      await post('/lookup');
+      await post('/write');
+      assert.deepEqual(seen, [undefined, undefined, true]);
+    } finally {
+      server.close();
+    }
   });
 
   it('is refused by every surface that does not allow the kind', () => {
@@ -222,3 +261,4 @@ describe('the router of the partner surface without a security policy', () => {
     assert.equal(await statusOf(build({ get: async () => ({ partnerApi: 'disabled' }) })), 503);
   });
 });
+

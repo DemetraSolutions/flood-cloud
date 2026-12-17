@@ -29,6 +29,10 @@ async function manualSearch(): Promise<ManualSearchService> {
 describe('manual golden queries', () => {
   it.each([
     ['come si usa il manuale', 'introduzione', undefined],
+    ['ruotare la chiave dei qr', 'punti-vendita-qr-tavoli', 'ruotare-la-chiave-quando-un-dispositivo-si-perde'],
+    ['rigenerare il qr di un tavolo', 'punti-vendita-qr-tavoli', 'rigenerare-il-qr-di-un-tavolo'],
+    ['stampare i qr fissi dei tavoli', 'punti-vendita-qr-tavoli', 'stampare-e-scaricare-i-qr-fissi'],
+    ['autorizzare un integratore', 'impostazioni-integrazioni-piattaforma', 'autorizzare-un-integratore'],
     ['come cerco un cliente', 'ricerca', 'cercare-un-dato'],
     ['scorciatoia ricerca', 'ricerca', 'aprire-la-ricerca'],
     ['ctrl k', 'ricerca', 'aprire-la-ricerca'],

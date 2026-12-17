@@ -4,7 +4,7 @@ import type { ActivityLog } from '../../shared/activity-log/activity-log.ts';
 import { clientContextOf } from '../../shared/http/client-context.ts';
 import { AppError } from '../../shared/http/errors.ts';
 import { safeEqual } from '../../shared/security/compare.ts';
-import { expectedHtu, invalidDpopProof, verifyDpopProof } from '../../shared/security/dpop.ts';
+import { DPOP_MAX_SKEW_SECONDS, expectedHtu, invalidDpopProof, verifyDpopProof } from '../../shared/security/dpop.ts';
 import { frozenSet } from '../../shared/security/frozen.ts';
 import { ipAllowed } from '../../shared/security/ip-allowlist.ts';
 import type { RateLimitDecision, RateLimiter } from '../../shared/security/rate-limit/rate-limiter.ts';
@@ -27,7 +27,7 @@ const DAY_SECONDS = 86_400;
 /** Collaborators of {@link createAuthenticateIntegrator}. */
 export interface AuthenticateIntegratorDeps {
   readonly integrators: Pick<IntegratorsRepository, 'findById'>;
-  readonly tokens: Pick<IntegratorTokensRepository, 'findByHash'>;
+  readonly tokens: Pick<IntegratorTokensRepository, 'findByHash' | 'claimProof'>;
   readonly rateLimiter: Pick<RateLimiter, 'consume'>;
   readonly activityLog: ActivityLog;
   /** `API_PUBLIC_BASE_URL`: the proof must name the public URL of the request (`htu`), never rebuilt from the request headers. */
@@ -48,6 +48,8 @@ const headersOf = (decision: RateLimitDecision): Record<string, string> => ({ 'R
  * 3. The token must exist and not have ended, and the key of the proof must be the one it is bound to (constant-time comparison): else `401 UNAUTHENTICATED`.
  * 4. The integrator is read again on every request: it must be `active`, the key the token was issued for must still work (not revoked, not expired), and the address of the client must be inside its allowlist, if it has one: else the same `401 UNAUTHENTICATED`.
  * 5. The limits of the integrator, per minute and per UTC day (its own, or the defaults): `429 RATE_LIMITED` or `429 QUOTA_EXCEEDED` with `Retry-After`, the first excess of a window recorded as `rateLimit.exceeded`. These 429 do not count as failed authentications.
+ *
+ * 6. On the routes that declare `singleUseProof` (the writes; the builder marks the request), the `jti` of the proof is recorded once per integrator after the checks above and before the limits: a proof already used is `401 INVALID_DPOP_PROOF`, counts as a failed authentication and is reported as `dpopProof.replayed` (once per integrator per hour).
  *
  * The principal names no group: the group of a request is resolved from its path by the grant (`createGrantResolver`). The kill switch of the partner API is the router's, before this middleware.
  *
@@ -78,6 +80,24 @@ export function createAuthenticateIntegrator(deps: AuthenticateIntegratorDeps): 
     }
     const limits = integrator.limits ?? deps.defaults;
     const client = clientContextOf(req, res);
+    if (res.locals.singleUseProof === true) {
+      // The proof is accepted for DPOP_MAX_SKEW_SECONDS either side of its `iat`: its record must outlive that window (plus the same margin again).
+      if (!(await tokens.claimProof(integrator.id, proof.proof.jti, new Date((proof.proof.iat + 2 * DPOP_MAX_SKEW_SECONDS) * 1000)))) {
+        // At most one event per integrator per hour; only ids, never the `jti` or the proof. The answer is the one of any invalid proof, and counts as a failed authentication.
+        if ((await rateLimiter.consume('partner-proof-replayed', integrator.id.toHexString(), 0, 3600)).firstExcess) {
+          await activityLog.record({
+            category: 'security',
+            action: 'dpopProof.replayed',
+            outcome: 'denied',
+            actor: { kind: 'integrator', id: integrator.id },
+            resource: { type: 'integrator', id: integrator.id.toHexString() },
+            requestId: client.requestId,
+            ...(client.ip === null ? {} : { ip: client.ip }),
+          });
+        }
+        throw invalidDpopProof();
+      }
+    }
     const exceeded = (bucket: string, id: ObjectId): Promise<void> =>
       activityLog.record({
         category: 'security',
@@ -113,6 +133,7 @@ export function createAuthenticateIntegrator(deps: AuthenticateIntegratorDeps): 
       limits: Object.freeze({ perMinute: limits.perMinute, perDay: limits.perDay }),
     });
     res.locals.integrator = principal;
+
     next();
   };
 }

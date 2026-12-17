@@ -240,8 +240,10 @@ describe('the repositories over the database', () => {
   it('gives a place and a group with no name an empty one', async () => {
     const group = new ObjectId();
     const place = new ObjectId();
+    const company = new ObjectId();
     await ctx.databases.common().collection('groups').insertOne({ _id: group, status: true, trash: false });
-    await ctx.databases.common().collection('places').insertOne({ _id: place, groupId: group, trash: false });
+    await ctx.databases.common().collection('companies').insertOne({ _id: company, groupId: group, trash: false });
+    await ctx.databases.common().collection('places').insertOne({ _id: place, groupId: group, companyId: company, status: true, trash: false });
     assert.equal((await createPartnerGroups(ctx.databases).usable([group])).get(group.toHexString()), '');
     assert.deepEqual(await createGrantPlaces(ctx.databases).live(group, [place]), [{ id: place, name: '' }]);
   });

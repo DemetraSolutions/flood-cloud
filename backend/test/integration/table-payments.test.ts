@@ -14,8 +14,9 @@ import { startStoreWorld } from '../helpers/store-keys.ts';
 import type { ActivatedKey, StoreWorld } from '../helpers/store-keys.ts';
 import type { TableQrConfig } from '../../src/config.ts';
 import { openTableQrSecret } from '../../src/modules/table-qr/table-qr.cipher.ts';
-import { dynamicTag, encodeCode, lineRef, staticTag } from '../../src/modules/table-qr/table-qr.rule.ts';
+import { dynamicKeyOf, dynamicTag, encodeCode, lineRef, staticTag } from '../../src/modules/table-qr/table-qr.rule.ts';
 import { GRACE_MS, HOLD_MS } from '../../src/modules/table-payments/table-payments.types.ts';
+import { createTablePaymentRefsRepository } from '../../src/modules/table-payments/table-payments.repository.ts';
 import { Secret } from '../../src/shared/security/secret.ts';
 
 /** The payments of the tables on `/partner/v1` (step PG4): holds, confirmations, releases, the ledger of the bill, the events of the store and the access of the integrators. */
@@ -575,7 +576,7 @@ describe('the cases the access and the codes bring', () => {
     await common().collection('groups').updateOne({ _id: g().groupId }, { $set: { status: true } });
     await common().collection('places').updateOne({ _id: own() }, { $set: { 'integrations.floodPay.qrCodePayment.type': 'dynamic' } });
     const { kid, secret } = await keyOf();
-    const bound = (billId: string) => encodeCode(kid, dynamicTag(secret, kid, TABLE, billId));
+    const bound = (billId: string) => encodeCode(kid, dynamicTag(dynamicKeyOf(secret), kid, TABLE, billId));
     const etag = (await send('POST', '/table-codes/bill', { code: bound(BILL) })).headers.get('etag')!;
     assert.equal((await hold({ code: bound(BILL), etag })).status, 201);
     assert.equal((await hold({ code: bound('1700000000001-other'), etag })).status, 404);
@@ -704,5 +705,107 @@ describe('the collections', () => {
     const byName = Object.fromEntries(indexes.map((index) => [index.name, index]));
     assert.deepEqual(byName['integratorId_1_placeId_1_reference_1']!.unique, true);
     assert.deepEqual([byName['integratorId_1_providerReference_1']!.unique, byName['integratorId_1_providerReference_1']!.partialFilterExpression], [true, { providerReference: { $type: 'string' } }]);
+  });
+});
+
+describe('the switch-off of the partner API, read from the database', () => {
+  const settings = () => common().collection('settings');
+  const switchOffBehindTheCache = async () => {
+    // The policy of this instance is in memory (loaded by the request before); the switch is written by "another instance", straight in the database.
+    await settings().updateOne({ key: 'SECURITY_POLICY' }, { $set: { value: { partnerApi: 'disabled' } } }, { upsert: true });
+  };
+  afterEach(async () => {
+    await settings().deleteMany({ key: 'SECURITY_POLICY' });
+  });
+
+  it('makes no hold when the switch is off in the database, though the copy in memory still says on', async () => {
+    const { etag } = await billOf();
+    await switchOffBehindTheCache();
+    const refused = await hold({ etag });
+    assert.equal(refused.status, 503, refused.text);
+    assert.equal(await payments().countDocuments({}), 0);
+  });
+
+  it('refuses the confirmation of a hold when the switch is off in the database, and keeps the hold', async () => {
+    const held = (await hold()).body.data.id as string;
+    await billOf();
+    await switchOffBehindTheCache();
+    const refused = await confirm(held);
+    assert.equal(refused.status, 503, refused.text);
+    assert.equal((await payments().findOne({ _id: new ObjectId(held) }))!['status'], 'held');
+  });
+});
+
+describe('the groups the release of every hold walks over', () => {
+  it('leaves out the payments made before the window, when asked, and finds them all otherwise', async () => {
+    const refs = createTablePaymentRefsRepository(ctx.databases);
+    const groupId = new ObjectId();
+    const integratorId = new ObjectId();
+    await refs.record({ id: new ObjectId(), groupId, placeId: new ObjectId(), integratorId }, new Date(1000));
+    assert.deepEqual(await refs.groupsOf(integratorId, null, 10), [groupId]);
+    assert.deepEqual(await refs.groupsOf(integratorId, null, 10, new Date(2000)), []);
+    assert.deepEqual(await refs.groupsOf(integratorId, null, 10, new Date(1000)), [groupId]);
+    const index = (await common().collection('tablePaymentRefs').indexes()).find((candidate) => candidate.name === 'createdAt_1_groupId_1');
+    assert.deepEqual(index?.key, { createdAt: 1, groupId: 1 });
+    await common().collection('tablePaymentRefs').deleteMany({ integratorId });
+  });
+});
+
+describe('a place that is disabled for the store is unreachable to the integrators, as one in the trash', () => {
+  const placeOf = () => common().collection('places');
+  const companyOf = async () => (await placeOf().findOne({ _id: own() }))!['companyId'] as ObjectId;
+  const meOf = async () => ((await send('GET', '/me')).body.data.grants as Array<{ places: unknown[] | null }>);
+  const scenarios: Array<[string, () => Promise<() => Promise<void>>]> = [
+    ['status off', async () => (await placeOf().updateOne({ _id: own() }, { $set: { status: false } }), async () => void (await placeOf().updateOne({ _id: own() }, { $set: { status: true } })))],
+    [
+      'license over',
+      async () => {
+        const before = (await placeOf().findOne({ _id: own() }))!['expirationDate'] as Date | undefined;
+        await placeOf().updateOne({ _id: own() }, { $set: { expirationDate: new Date(0) } });
+        return async () => void (await placeOf().updateOne({ _id: own() }, before === undefined ? { $unset: { expirationDate: '' } } : { $set: { expirationDate: before } }));
+      },
+    ],
+    [
+      'company in the trash',
+      async () => {
+        const id = await companyOf();
+        await common().collection('companies').updateOne({ _id: id }, { $set: { trash: true } });
+        return async () => void (await common().collection('companies').updateOne({ _id: id }, { $set: { trash: false } }));
+      },
+    ],
+  ];
+
+  for (const [name, disable] of scenarios) {
+    it(`is hidden from /me and the resolution, the bill and the hold are the uniform 404 when the ${name}`, async () => {
+      const code = await fixedCode();
+      const { etag } = await billOf();
+      assert.equal((await send('POST', '/table-codes/resolution', { code })).status, 200);
+      // A grant on one place lists it in /me.
+      await common().collection('integratorGrants').updateMany({}, { $set: { placeIds: [own()] } });
+      assert.equal((await meOf()).some((grant) => grant.places?.length === 1), true);
+      const restore = await disable();
+      try {
+        assert.equal((await meOf()).some((grant) => grant.places?.length === 1), false);
+        for (const reply of [await send('POST', '/table-codes/resolution', { code }), await send('POST', '/table-codes/bill', { code }), await hold({ etag, code })]) {
+          assert.deepEqual([reply.status, reply.body.error.code], [404, 'NOT_FOUND']);
+        }
+        assert.equal(await payments().countDocuments({}), 0);
+      } finally {
+        await restore();
+      }
+      assert.equal((await send('POST', '/table-codes/resolution', { code })).status, 200);
+    });
+  }
+});
+
+describe('the limit of the resolution of a code', () => {
+  it('counts the resolutions of an integrator against the same limit as the reads, and answers 429 over it', async () => {
+    const code = await fixedCode();
+    const seen = new Set<number>();
+    for (let attempt = 0; attempt < 101; attempt += 1) {
+      seen.add((await send('POST', '/table-codes/resolution', { code })).status);
+    }
+    assert.deepEqual([...seen].sort(), [200, 429]);
+    assert.equal((await send('POST', '/table-codes/resolution', { code })).headers.get('retry-after') !== null, true);
   });
 });

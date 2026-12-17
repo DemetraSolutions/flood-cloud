@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.12.0
+
+Chiave derivata per i QR variabili (passo PG7, `doc/Tasks.md` §9-quattuorvicies.3-novies). **Breaking per la regola** (nessun QR è ancora in produzione).
+
+- Il `secret` di `GET/POST /store-context/table-qr` è ora la **chiave dinamica** `K_dyn = HMAC-SHA256(K, enc("flood-table-qr-dynamic-key", "1"))`, derivata dal cloud: `StoreTableQrKey` la usa **direttamente** (nessuna derivazione nella cassa, che non ha mai `K`) e il tag dinamico è `HMAC(K_dyn, enc("flood-table-qr", "1", "dynamic", kid, tableId, billId))[0..16)`. La cassa ha solo una chiave per i codici variabili: non può fare i codici fissi né i riferimenti dei conti.
+- Test: i vettori dinamici usano `dynamicKey` di ogni voce di `backend/test/fixtures/table-qr-vectors.json`; i fissi restano sulla regola interna con `K`; un test controlla la derivazione `K` -> `dynamicKey` (`tableQrDynamicKey`, interna).
+- `storeSdkVersion` 0.12.0.
+
 ## 0.11.0
 
 QR dei tavoli e pagamenti dal tavolo (passi PG4-PG6), `doc/Store-API.md` §4.19 e §4.20.

@@ -1,6 +1,7 @@
 import type { RequestHandler } from 'express';
 import { defineRoute } from '../../shared/http/routes.ts';
 import type { RouteDefinition } from '../../shared/http/routes.ts';
+import type { RateLimitRule } from '../../shared/security/rate-limit/rate-limit.ts';
 import type { RateLimitRules } from '../../shared/security/rate-limit/rules.ts';
 import { validateBody, validateParams, validateQuery } from '../../shared/validation/middleware.ts';
 import type { TableQrController, TableQrResolutionController } from './table-qr.controller.ts';
@@ -30,7 +31,7 @@ export function createTableQrRoutes(controller: TableQrController, rules: RateLi
 }
 
 /**
- * The routes of the till for its QR codes: `GET /v1/store-context/table-qr` (a read, which never makes a key: in `dynamic` mode without one it answers `keyMissing: true`) and `POST /v1/store-context/table-qr/key` (makes the key of the place, idempotent: `201` when made, `200` when it was there, `409` unless the place is in `dynamic` mode with the payment by QR code on). Only for a store key (`403 FORBIDDEN` to a user), with the group of the key verified; the place is the one of the key, never a parameter. In `dynamic` mode the answers hold the secret of the key, so they are never compressed.
+ * The routes of the till for its QR codes: `GET /v1/store-context/table-qr` (a read, which never makes a key: in `dynamic` mode without one it answers `keyMissing: true`) and `POST /v1/store-context/table-qr/key` (makes the key of the place, idempotent: `201` when made, `200` when it was there, `409` unless the place is in `dynamic` mode with the payment by QR code on). Only for a store key (`403 FORBIDDEN` to a user), with the group of the key verified; the place is the one of the key, never a parameter. In `dynamic` mode the answers hold the derived key `K_dyn` of the place (never the secret `K`), so they are never compressed.
  *
  * @param controller Handlers.
  * @returns The route definition to mount on `/v1`.
@@ -43,11 +44,12 @@ export function createStoreTableQrRoutes(controller: TableQrController): RouteDe
 }
 
 /**
- * The route that resolves a code on `/partner/v1`: `POST /table-codes/resolution` with `{ code }` (never in the path), for an integrator that may read the bills (`tableBills:read`). The code is a body field, never in the path or the query, so it is in no URL; the request logger does not record bodies at all (nothing is redacted, there is nothing to redact). The answer is `no-store`.
+ * The route that resolves a code on `/partner/v1`: `POST /table-codes/resolution` with `{ code }` (never in the path), for an integrator that may read the bills (`tableBills:read`). The code is a body field, never in the path or the query, so it is in no URL; the request logger does not record bodies at all (nothing is redacted, there is nothing to redact). The answer is `no-store`. It is a read like the others of the tables: it counts against the same per-integrator read limit as the read of a bill and of the payments.
  *
  * @param controller Handlers.
+ * @param readLimit The rate limit of the reads of one integrator (shared with the reads of bills and payments).
  * @returns The route definition to mount on `/partner/v1`.
  */
-export function createPartnerTableQrRoutes(controller: TableQrResolutionController): RouteDefinition[] {
-  return [defineRoute({ method: 'POST', path: '/table-codes/resolution', auth: { kind: 'integrator', permission: 'tableBills:read' }, bodyLimit: '1kb', middleware: [validateBody(resolutionBody)], handler: controller.resolve })];
+export function createPartnerTableQrRoutes(controller: TableQrResolutionController, readLimit: RateLimitRule): RouteDefinition[] {
+  return [defineRoute({ method: 'POST', path: '/table-codes/resolution', auth: { kind: 'integrator', permission: 'tableBills:read', readOnly: true }, bodyLimit: '1kb', rateLimit: [readLimit], middleware: [validateBody(resolutionBody)], handler: controller.resolve })];
 }

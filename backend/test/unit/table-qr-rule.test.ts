@@ -2,7 +2,7 @@ import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { createHmac, randomBytes } from 'node:crypto';
 import { readFileSync } from 'node:fs';
-import { TABLE_QR_CODE_LENGTH, TABLE_QR_VERSION, dynamicTag, enc, encodeCode, parseCode, sameTag, staticTag } from '../../src/modules/table-qr/table-qr.rule.ts';
+import { TABLE_QR_CODE_LENGTH, TABLE_QR_VERSION, dynamicKeyOf, dynamicTag, enc, encodeCode, parseCode, sameTag, staticTag } from '../../src/modules/table-qr/table-qr.rule.ts';
 
 interface Vectors {
   readonly kidHex: string;
@@ -16,12 +16,14 @@ const kid = Buffer.from(vectors.kidHex, 'hex');
 
 /** The rule written once more, from the words of the specification, with nothing of the implementation. */
 function independent(kind: 'static' | 'dynamic', tableId: string, last: string): string {
+  const hmac = (secret: Buffer, message: Buffer): Buffer => createHmac('sha256', secret).update(message).digest();
   const field = (text: string): Buffer => {
     const bytes = Buffer.from(text, 'utf8');
     return Buffer.concat([Buffer.from([bytes.length >> 8, bytes.length & 0xff]), bytes]);
   };
   const message = Buffer.concat(['flood-table-qr', '1', kind, kid.toString('base64url'), tableId, last].map(field));
-  const tag = createHmac('sha256', key).update(message).digest().subarray(0, 16);
+  const derived = hmac(key, Buffer.concat(['flood-table-qr-dynamic-key', '1'].map(field)));
+  const tag = hmac(kind === 'dynamic' ? derived : key, message).subarray(0, 16);
   return Buffer.concat([Buffer.from([1]), kid, tag]).toString('base64url');
 }
 
@@ -33,10 +35,20 @@ describe('the rule of the QR codes of the tables', () => {
       assert.equal(independent('static', vector.tableId, String(vector.gen)), vector.code);
     }
     for (const vector of vectors.dynamic) {
-      assert.equal(encodeCode(kid, dynamicTag(key, kid, vector.tableId, vector.billId)), vector.code);
+      assert.equal(encodeCode(kid, dynamicTag(dynamicKeyOf(key), kid, vector.tableId, vector.billId)), vector.code);
       assert.equal(independent('dynamic', vector.tableId, vector.billId), vector.code);
     }
     assert.ok(vectors.static.some((vector) => vector.tableId.length === 40) && vectors.static.some((vector) => vector.gen > 0));
+  });
+
+  it('derives the key of the variable codes from K alone, 32 bytes, apart from K and from every tag', () => {
+    const derived = dynamicKeyOf(key);
+    assert.equal(derived.length, 32);
+    assert.equal(derived.toString('base64url'), createHmac('sha256', key).update(Buffer.from('001a666c6f6f642d7461626c652d71722d64796e616d69632d6b6579' + '000131', 'hex')).digest().toString('base64url'));
+    assert.notDeepEqual(derived, key);
+    assert.notDeepEqual(dynamicKeyOf(randomBytes(32)), derived);
+    // A code made with K (the old rule) is not the one made with K_dyn.
+    assert.notDeepEqual(dynamicTag(key, kid, 't1', 'b1'), dynamicTag(derived, kid, 't1', 'b1'));
   });
 
   it('writes a code of 34 characters and reads it back, strictly', () => {
@@ -54,10 +66,10 @@ describe('the rule of the QR codes of the tables', () => {
   });
 
   it('keeps the two kinds of tag apart and every input in its own field', () => {
-    assert.notDeepEqual(staticTag(key, kid, 't1', 0), dynamicTag(key, kid, 't1', '0'));
+    assert.notDeepEqual(staticTag(key, kid, 't1', 0), dynamicTag(dynamicKeyOf(key), kid, 't1', '0'));
     assert.notDeepEqual(staticTag(key, kid, 't1', 0), staticTag(key, kid, 't1', 1));
     assert.notDeepEqual(staticTag(key, kid, 't1', 0), staticTag(key, kid, 't2', 0));
-    assert.notDeepEqual(dynamicTag(key, kid, 'ab', 'c'), dynamicTag(key, kid, 'a', 'bc'));
+    assert.notDeepEqual(dynamicTag(dynamicKeyOf(key), kid, 'ab', 'c'), dynamicTag(dynamicKeyOf(key), kid, 'a', 'bc'));
     assert.notDeepEqual(staticTag(key, kid, 't1', 0), staticTag(randomBytes(32), kid, 't1', 0));
     assert.notDeepEqual(staticTag(key, kid, 't1', 0), staticTag(key, randomBytes(8), 't1', 0));
   });

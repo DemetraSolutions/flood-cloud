@@ -124,6 +124,9 @@ export async function run(
   if (config.appEnv === 'production' && config.trustProxy === 0) {
     logger.warn('TRUST_PROXY is 0 in production: behind a load balancer every client would share its address, and the per-IP rate limits would count them together');
   }
+  if (config.appEnv === 'production' && config.tableQr === null) {
+    logger.warn('the TABLE_QR configuration is absent in production: the QR codes of the tables and the payments of the partner API are unavailable (503) until it is set');
+  }
 
   // One set of clients for the whole process (two per cluster). Errors are logged by name only: they could echo a URI.
   // Building the clients is inside the guard too: a connection string the driver cannot parse throws here.

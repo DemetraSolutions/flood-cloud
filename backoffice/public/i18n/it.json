@@ -1528,6 +1528,7 @@
       "INTEGRATOR_KEY_ADDED": "Chiave di un integratore aggiunta",
       "INTEGRATOR_KEY_REVOKED": "Chiave di un integratore revocata",
       "INTEGRATOR_ASSERTION_REJECTED": "Asserzione di un integratore rifiutata",
+      "DPOP_PROOF_REPLAYED": "Prova di firma di un integratore riusata",
       "INTEGRATOR_GRANT_CREATED": "Integratore autorizzato da un gruppo",
       "INTEGRATOR_GRANT_UPDATED": "Consenso a un integratore modificato",
       "INTEGRATOR_GRANT_REVOKED": "Consenso a un integratore revocato",

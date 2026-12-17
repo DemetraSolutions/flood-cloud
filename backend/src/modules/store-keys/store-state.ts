@@ -47,15 +47,36 @@ export interface StoreStateReader {
 }
 
 /** The fields the state of a place is read from. */
-const PLACE_STATE = { trash: 1, status: 1, companyId: 1, expirationDate: 1 } as const;
+export const PLACE_STATE = { trash: 1, status: 1, companyId: 1, expirationDate: 1 } as const;
 
 /**
- * Whether a place copy is operational: active (`status` exactly `true`), license not over (`expirationDate` a date not past; none means no end), and with a company id.
+ * Whether a place copy is operational, as far as the copy of the place itself says: active (`status` exactly `true`), license not over (`expirationDate` a date not past; none means no end), and with a company id.
+ * The one rule of the store keys and of the integrators of the partner API: the company of the place (see {@link blockedCompanies}) and the trash of the place are read separately.
+ *
+ * @param place A copy of a place read with at least {@link PLACE_STATE}.
+ * @param now Current time, to compare with the end of the license.
  */
-function placeUsable(place: Record<string, unknown>, now: Date): boolean {
+export function placeUsable(place: Record<string, unknown>, now: Date): boolean {
   const expiration = place['expirationDate'];
   const over = expiration instanceof Date && expiration.getTime() <= now.getTime();
   return place['status'] === true && !over && place['companyId'] instanceof ObjectId;
+}
+
+/**
+ * Tells which companies of a group are in the trash or missing (the copies in the common database, read through the copy gate).
+ *
+ * @param databases Database accessor.
+ * @param groupId The group the companies belong to.
+ * @param companyIds The companies to check (at most a hundred).
+ * @returns The ids (hex) of the companies that are blocked: in the trash or not there.
+ */
+export async function blockedCompanies(databases: Databases, groupId: ObjectId, companyIds: readonly ObjectId[]): Promise<Set<string>> {
+  if (companyIds.length === 0) {
+    return new Set();
+  }
+  const found = await trustedGroupMirror(groupId, databases, 'companies').find({ _id: { $in: [...companyIds] } }, { projection: { trash: 1 }, limit: companyIds.length });
+  const alive = new Set(found.filter((company) => company['trash'] !== true).map((company) => (company['_id'] as ObjectId).toHexString()));
+  return new Set(companyIds.map((id) => id.toHexString()).filter((id) => !alive.has(id)));
 }
 
 /**
@@ -66,10 +87,7 @@ function placeUsable(place: Record<string, unknown>, now: Date): boolean {
 export function createStoreStateReader(deps: { readonly groups: Pick<GroupsRepository, 'findAccess'>; readonly databases: Databases }): StoreStateReader {
   const { groups, databases } = deps;
   /** The state of a company copy is blocked when it is in the trash or missing. */
-  const companyBlocked = async (groupId: ObjectId, companyId: ObjectId): Promise<boolean> => {
-    const [company] = await trustedGroupMirror(groupId, databases, 'companies').find({ _id: companyId }, { projection: { trash: 1 }, limit: 1 });
-    return company === undefined || company['trash'] === true;
-  };
+  const companyBlocked = async (groupId: ObjectId, companyId: ObjectId): Promise<boolean> => (await blockedCompanies(databases, groupId, [companyId])).size > 0;
   return {
     assess: async (groupId, placeId, now) => {
       const group = await groups.findAccess(groupId);

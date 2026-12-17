@@ -14,5 +14,5 @@ import { billBody } from './table-bills.schemas.ts';
  * @returns The route definition to mount on `/partner/v1`.
  */
 export function createPartnerTableBillsRoutes(controller: TableBillsController, readLimit: RateLimitRule): RouteDefinition[] {
-  return [defineRoute({ method: 'POST', path: '/table-codes/bill', auth: { kind: 'integrator', permission: 'tableBills:read' }, bodyLimit: '1kb', rateLimit: [readLimit], middleware: [validateBody(billBody)], handler: controller.read })];
+  return [defineRoute({ method: 'POST', path: '/table-codes/bill', auth: { kind: 'integrator', permission: 'tableBills:read', readOnly: true }, bodyLimit: '1kb', rateLimit: [readLimit], middleware: [validateBody(billBody)], handler: controller.read })];
 }

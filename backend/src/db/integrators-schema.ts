@@ -38,5 +38,11 @@ export const INTEGRATOR_TOKENS_INDEXES: readonly IndexSpec[] = Object.freeze([
   { name: 'integratorId_1_kid_1', key: { integratorId: 1, kid: 1 } },
 ]);
 
+/**
+ * Indexes of `common.integratorProofJtis` (`_id` is `integratorId|jti` of a DPoP proof of a write on `/partner/v1`, so a proof works once per integrator): the TTL on `expiresAt`, the end of the window in which the proof could still be accepted plus a margin.
+ * The purge is global (the TTL of MongoDB), never per group.
+ */
+export const INTEGRATOR_PROOF_JTIS_INDEXES: readonly IndexSpec[] = Object.freeze([{ name: 'expiresAt_1', key: { expiresAt: 1 }, expireAfterSeconds: 0 }]);
+
 /** Indexes of `common.integratorAssertionJtis` (`_id` is `integratorId|jti`, so an assertion works once): the TTL on `expiresAt`. */
 export const INTEGRATOR_ASSERTION_JTIS_INDEXES: readonly IndexSpec[] = Object.freeze([{ name: 'expiresAt_1', key: { expiresAt: 1 }, expireAfterSeconds: 0 }]);

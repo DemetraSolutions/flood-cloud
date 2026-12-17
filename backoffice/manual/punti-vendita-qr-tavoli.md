@@ -47,6 +47,10 @@ Se la cassa non è stata avvisata, la sezione lo segnala: riavviala o falle rile
 
 La chiave non si vede mai: né il segreto né il suo identificativo compaiono nel backoffice.
 
+## Quando il cliente paga
+
+Il cliente inquadra il QR, vede il conto e paga con Flood Pay: il pagamento viene registrato sul tavolo e la **cassa** lo gestisce come gli altri pagamenti. Il backoffice non ha una pagina dedicata ai pagamenti al tavolo: qui si preparano i QR e si decide chi può leggere i conti (vedi [integrazioni di piattaforma](manual:impostazioni-integrazioni-piattaforma)).
+
 ## Cosa registra il registro attività
 
 Il **Registro attività** annota, tra gli eventi di sicurezza, la creazione e la rotazione della chiave, la rigenerazione del QR di un tavolo e ogni lettura della chiave da parte della cassa.

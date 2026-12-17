@@ -6,7 +6,7 @@ import { memoryLogger, testConfig } from '../helpers/app.ts';
 import { accessFor } from '../helpers/group-access.ts';
 import { principalOf } from '../helpers/principal.ts';
 import { TABLE_PAYMENTS_INDEX_RETRY_MS, TABLE_PAYMENTS_PROVIDER_INDEX, TABLE_PAYMENTS_REFERENCE_INDEX, createTablePaymentsIndexGuard, createTablePaymentsIndexes } from '../../src/modules/table-payments/table-payments.indexes.ts';
-import { createTablePaymentsAccessHook } from '../../src/modules/table-payments/table-payments.hook.ts';
+import { RELEASE_WINDOW_MS, createTablePaymentsAccessHook } from '../../src/modules/table-payments/table-payments.hook.ts';
 import { createTablePaymentRefsRepository, duplicateOf } from '../../src/modules/table-payments/table-payments.repository.ts';
 import { billPreconditionOf } from '../../src/modules/table-payments/table-payments.schemas.ts';
 import { readStoredBill, revOf } from '../../src/modules/table-bills/table-bills.stored.ts';
@@ -150,6 +150,8 @@ describe('the release of the holds when the access ends', () => {
     const hook = createTablePaymentsAccessHook({
       refs: { groupsOf: async (id, after, limit) => (asked.push([id === null ? null : id.toHexString(), after === null ? null : after.toHexString()]), assert.equal(limit, 100), groups.filter((group) => after === null || group.toHexString() > after.toHexString()).slice(0, 2)) },
       release: async (groupId, id) => void released.push([groupId.toHexString(), id === null ? null : id.toHexString()]),
+      logger: { error: () => undefined },
+      now: () => 0,
     });
     await hook.integratorSuspended(integratorId);
     assert.deepEqual(asked.map(([, after]) => after), [null, groups[1]!.toHexString(), groups[2]!.toHexString()]);
@@ -167,6 +169,43 @@ describe('the release of the holds when the access ends', () => {
     asked.length = 0;
     await hook.partnerApiDisabled();
     assert.deepEqual([asked[0]![0], released.map(([, id]) => id)], [null, [null, null, null]]);
+  });
+});
+
+describe('the release over many groups', () => {
+  it('goes on when a group fails, logs only the name of the error, and throws one aggregated error at the end', async () => {
+    const groups = [new ObjectId(), new ObjectId(), new ObjectId()];
+    const released: string[] = [];
+    const logged: Array<Record<string, unknown>> = [];
+    const hook = createTablePaymentsAccessHook({
+      refs: { groupsOf: async (_id, after) => (after === null ? groups : []) },
+      release: async (groupId) => {
+        if (groupId.equals(groups[0]!) || groupId.equals(groups[2]!)) {
+          throw groupId.equals(groups[0]!) ? new RangeError('secret detail') : 'plain text';
+        }
+        released.push(groupId.toHexString());
+      },
+      logger: { error: (_message, fields) => void logged.push(fields ?? {}) },
+      now: () => 0,
+    });
+    await assert.rejects(hook.partnerApiDisabled(), (error: unknown) => error instanceof AggregateError && error.errors.length === 2);
+    assert.deepEqual(released, [groups[1]!.toHexString()]);
+    assert.deepEqual(logged.map((fields) => fields['errorName']), ['RangeError', 'string']);
+    assert.ok(!JSON.stringify(logged).includes('secret detail'));
+  });
+
+  it('looks only at the payments of the last minutes when every integrator is released, and at all of them for one', async () => {
+    const seen: Array<Date | undefined> = [];
+    const hook = createTablePaymentsAccessHook({
+      refs: { groupsOf: async (_id, _after, _limit, since) => (seen.push(since), []) },
+      release: async () => undefined,
+      logger: { error: () => undefined },
+      now: () => 100 * 60_000,
+    });
+    await hook.partnerApiDisabled();
+    await hook.integratorSuspended(new ObjectId());
+    assert.deepEqual(seen, [new Date(100 * 60_000 - RELEASE_WINDOW_MS), undefined]);
+    assert.equal(RELEASE_WINDOW_MS, 20 * 60_000);
   });
 });
 

@@ -47,7 +47,7 @@ typedef StoreKeyProvider = Future<String> Function();
 typedef HttpClientFactory = HttpClient Function();
 
 /// Version of the library, sent in `User-Agent`.
-const storeSdkVersion = '0.11.0';
+const storeSdkVersion = '0.12.0';
 
 /// Client of the `/v1` calls that the point-of-sale server makes with its
 /// store key.

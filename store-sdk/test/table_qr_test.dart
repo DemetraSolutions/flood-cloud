@@ -24,6 +24,9 @@ final Map<String, Object?> vectors =
 final Uint8List testSecret = Uint8List.fromList([
   for (var i = 0; i < 32; i++) i,
 ]);
+
+/// The key of the variable codes: what the cloud gives the till.
+final Uint8List testDynamicKey = tableQrDynamicKey(testSecret);
 final Uint8List testKid = Uint8List.fromList([
   for (var i = 0; i < 8; i++) 0xa0 + i,
 ]);
@@ -33,7 +36,7 @@ String b64(List<int> bytes) => base64Url.encode(bytes).replaceAll('=', '');
 StoreTableQrKey testKey({String baseUrl = 'https://pay.example.com/t'}) =>
     StoreTableQrKey.fromEncoded(
       kid: b64(testKid),
-      secret: b64(testSecret),
+      secret: b64(testDynamicKey),
       baseUrl: baseUrl,
     );
 
@@ -51,7 +54,7 @@ Reply dynamicReply({int status = 200, Map<String, Object?>? extra}) => Reply(
       'mode': 'dynamic',
       'keyMissing': false,
       'kid': b64(testKid),
-      'secret': b64(testSecret),
+      'secret': b64(testDynamicKey),
       'baseUrl': 'https://pay.example.com/t',
       ...?extra,
     },
@@ -67,11 +70,16 @@ void main() {
       expect(vectors['kidHex'], 'a0a1a2a3a4a5a6a7');
     });
 
-    test('the rule reproduces every dynamic code', () {
+    test('K gives a dynamic key of 32 bytes, other than K', () {
+      expect(testDynamicKey, hasLength(32));
+      expect(b64(testDynamicKey), isNot(b64(testSecret)));
+    });
+
+    test('the rule reproduces every dynamic code under its dynamic key', () {
       for (final v in vectorList('dynamic')) {
         expect(
           tableQrCode(
-            secret: testSecret,
+            secret: testDynamicKey,
             kid: testKid,
             mode: 'dynamic',
             tableId: v['tableId']! as String,
@@ -173,7 +181,7 @@ void main() {
         expect(
           () => StoreTableQrKey.fromEncoded(
             kid: kid ?? b64(testKid),
-            secret: secret ?? b64(testSecret),
+            secret: secret ?? b64(testDynamicKey),
             baseUrl: baseUrl,
           ),
           throwsA(
@@ -182,7 +190,7 @@ void main() {
               'message',
               allOf(
                 isNot(contains(secret ?? 'zz')),
-                isNot(contains(b64(testSecret))),
+                isNot(contains(b64(testDynamicKey))),
               ),
             ),
           ),
@@ -193,9 +201,9 @@ void main() {
       bad(kid: b64(Uint8List(7)));
       bad(secret: 'not base64!');
       bad(secret: b64(Uint8List(31)));
-      bad(secret: '${b64(testSecret)}=');
+      bad(secret: '${b64(testDynamicKey)}=');
       // The last character of 32 bytes carries spare bits: not canonical.
-      bad(secret: '${b64(testSecret).substring(0, 42)}B');
+      bad(secret: '${b64(testDynamicKey).substring(0, 42)}B');
       bad(secret: 'A');
       bad(baseUrl: 'not a url');
       bad(baseUrl: '/relative');
@@ -212,14 +220,14 @@ void main() {
       expect(key.baseUrl, 'https://pay.example.com/t');
       expect(
         key.dynamicUrl(tableId: 't1', billId: '1700000000000'),
-        'https://pay.example.com/t/AaChoqOkpaanBc7tjvpgBw5qFNjphWfkXA',
+        'https://pay.example.com/t/AaChoqOkpaanmCmh4qE90NMCQmgm21cDJA',
       );
       expect(key.kid, 'oKGio6Slpqc');
     });
 
     test('never shows the secret and exports it only on request', () {
       final key = testKey();
-      final secret = b64(testSecret);
+      final secret = b64(testDynamicKey);
       expect(key.exportSecret(), secret);
       expect(key.toString(), isNot(contains(secret)));
       expect(key.toString(), contains('oKGio6Slpqc'));
@@ -284,14 +292,14 @@ void main() {
 
     test('verifies a code, and refuses another bill, table or length', () {
       final key = testKey();
-      const code = 'AaChoqOkpaanBc7tjvpgBw5qFNjphWfkXA';
+      const code = 'AaChoqOkpaanmCmh4qE90NMCQmgm21cDJA';
       bool ok(String c, {String table = 't1', String bill = '1700000000000'}) =>
           key.verifyDynamicCode(code: c, tableId: table, billId: bill);
       expect(ok(code), isTrue);
       expect(ok(code, bill: '1700000000001'), isFalse);
       expect(ok(code, table: 't2'), isFalse);
       expect(ok('${code}A'), isFalse);
-      expect(ok(code.replaceFirst('B', 'C')), isFalse);
+      expect(ok('${code.substring(0, 33)}B'), isFalse);
     });
   });
 
@@ -319,7 +327,7 @@ void main() {
       final dynamicState = state as StoreTableQrDynamic;
       expect(
         dynamicState.key.dynamicCode(tableId: 't1', billId: '1700000000000'),
-        'AaChoqOkpaanBc7tjvpgBw5qFNjphWfkXA',
+        'AaChoqOkpaanmCmh4qE90NMCQmgm21cDJA',
       );
       final request = cloud.requests.single;
       expect(request.query, isEmpty);

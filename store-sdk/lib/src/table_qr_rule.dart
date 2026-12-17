@@ -15,7 +15,7 @@ const tableQrVersionByte = 0x01;
 /// Bytes of the public key identifier.
 const tableQrKidBytes = 8;
 
-/// Bytes of the secret `K`.
+/// Bytes of the secret `K` of the place and of the dynamic key `K_dyn`.
 const tableQrKeyBytes = 32;
 
 /// Bytes of a tag (the HMAC cut at 128 bits).
@@ -57,7 +57,14 @@ Uint8List tableQrEnc(List<String> fields) {
 String base64UrlNoPad(List<int> bytes) =>
     base64Url.encode(bytes).replaceAll('=', '');
 
-/// The code of [mode] (`dynamic` or `static`): `tableId` and [last] (the bill
+/// The key of the **variable** codes, `K_dyn = HMAC-SHA256(K, enc("flood-table-qr-dynamic-key", "1"))`
+/// (32 bytes). The server of the point of sale never gets `K`, only this key:
+/// it is derived by the cloud, so the till never calls this function. It is
+/// here so that the shared rule is checked against the vectors.
+Uint8List tableQrDynamicKey(List<int> secret) =>
+    hmacSha256(secret, tableQrEnc(['flood-table-qr-dynamic-key', '1']));
+
+/// The code of [mode] (`secret` is `K` for `static`, `K_dyn` for `dynamic`) (`dynamic` or `static`): `tableId` and [last] (the bill
 /// id, or the generation as text) are the last two fields of the message.
 String tableQrCode({
   required List<int> secret,

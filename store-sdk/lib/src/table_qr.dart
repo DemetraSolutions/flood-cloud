@@ -66,6 +66,11 @@ final class StoreTableQrInputException implements Exception {
 /// The key of the QR codes of the point of sale: the material to compute the
 /// codes of the **variable** mode (`dynamic`) offline.
 ///
+/// The key holds the **dynamic key** `K_dyn` the cloud gives the till (the
+/// `secret` of `GET /store-context/table-qr`), never the key `K` of the place:
+/// with it the till can make the variable codes and nothing else (no fixed
+/// codes, no bill references). It is used directly, with no derivation.
+///
 /// **The secret is a credential.** It lives only in memory, in this object: the
 /// library does not save it, log it or put it in any `toString` or error. The
 /// application keeps it in the secure storage of the operating system (never in
@@ -120,7 +125,7 @@ final class StoreTableQrKey {
   /// Whether [wipe] was called: the key can no longer compute codes.
   bool get isWiped => _wiped;
 
-  /// The secret `K` as base64url (43 characters), **only to save it in the
+  /// The dynamic key as base64url (43 characters), **only to save it in the
   /// secure storage** of the operating system. Never log it. Every call makes
   /// a new string that [wipe] cannot erase: call it once.
   String exportSecret() {
@@ -128,7 +133,7 @@ final class StoreTableQrKey {
     return base64UrlNoPad(_secret);
   }
 
-  /// Erases the library's copy of the secret. The key is unusable afterwards
+  /// Erases the library's copy of the dynamic key. The key is unusable afterwards
   /// (a [StateError]).
   ///
   /// **It clears only that copy**, not the strings that already exist: the

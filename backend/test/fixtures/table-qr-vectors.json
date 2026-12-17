@@ -1,5 +1,5 @@
 {
-  "description": "Public test vectors of the table QR rule (doc/Tasks.md 9-quattuorvicies.3-quinquies). The secret is the visible pattern in keyPattern and is used nowhere else. The till (Dart SDK) must reproduce every code.",
+  "description": "Public test vectors of the table QR rule (doc/Tasks.md 9-quattuorvicies.3-quinquies). The secret K is the visible pattern in keyPattern and is used nowhere else. Static codes use K; variable codes use the derived key K_dyn = HMAC-SHA256(K, enc(\"flood-table-qr-dynamic-key\", \"1\")), given per vector as dynamicKey (base64url). The till (Dart SDK) must reproduce every code.",
   "keyPattern": "32 bytes, the byte at position i is i (00 01 02 .. 1f)",
   "kidHex": "a0a1a2a3a4a5a6a7",
   "static": [
@@ -38,32 +38,32 @@
     {
       "tableId": "t1",
       "billId": "1700000000000",
-      "code": "AaChoqOkpaanBc7tjvpgBw5qFNjphWfkXA"
+      "code": "AaChoqOkpaanmCmh4qE90NMCQmgm21cDJA"
     },
     {
       "tableId": "t1",
       "billId": "1700000000001",
-      "code": "AaChoqOkpaanUe57enTaAmABWae0TCG6zw"
+      "code": "AaChoqOkpaanTIOzZXGDDsyWuuH59z9SjQ"
     },
     {
       "tableId": "t2",
       "billId": "1700000000000",
-      "code": "AaChoqOkpaanLZurDb9oyxFqyH6kbDlKnQ"
+      "code": "AaChoqOkpaanH_oKrNsoNQ5MVSgypALNSg"
     },
     {
       "tableId": "abcdefghij0123456789abcdefghij0123456789",
       "billId": "a-B_9",
-      "code": "AaChoqOkpaanYa4vxltnKB3itiBB1CN0Aw"
+      "code": "AaChoqOkpaan98UUY60zWr7Ov8njODVnKA"
     },
     {
       "tableId": "abcdefghij0123456789abcdefghij0123456789",
       "billId": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
-      "code": "AaChoqOkpaanchQmv3RLgFhEogrVizMb0Q"
+      "code": "AaChoqOkpaancpwDehvQNQ-s3xQgGgErUw"
     },
     {
       "tableId": "Tavolo_\u00e8-9",
       "billId": "42",
-      "code": "AaChoqOkpaanWsymkW-gRm8hMUVTUoN_oA"
+      "code": "AaChoqOkpaanYmewmCe6ttnY3pPF_AV2XQ"
     }
   ]
 }

@@ -32,7 +32,7 @@ const sendTables = (res: Response, data: Record<string, unknown>, page: { readon
 
 /**
  * Translates HTTP into {@link TableQrService} and {@link TableQrResolver} calls. Every answer that carries a code, a URL, a secret or what a code resolves to is `Cache-Control: no-store` (the partner surface already is, the others are set here); no answer holds the identifier
- * or the secret of the key but the one for the till, which holds the secret and is never compressed (its route says so).
+ * or the secret of the key but the one for the till, which holds the derived key `K_dyn` (never `K`) and is never compressed (its route says so).
  *
  * @param service The service of the backoffice and of the till.
  */

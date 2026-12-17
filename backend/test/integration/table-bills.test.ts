@@ -13,7 +13,7 @@ import { startStoreWorld } from '../helpers/store-keys.ts';
 import type { ActivatedKey, StoreWorld } from '../helpers/store-keys.ts';
 import type { TableQrConfig } from '../../src/config.ts';
 import { openTableQrSecret } from '../../src/modules/table-qr/table-qr.cipher.ts';
-import { billRef, dynamicTag, encodeCode, lineRef, staticTag } from '../../src/modules/table-qr/table-qr.rule.ts';
+import { billRef, dynamicKeyOf, dynamicTag, encodeCode, lineRef, staticTag } from '../../src/modules/table-qr/table-qr.rule.ts';
 import { Secret } from '../../src/shared/security/secret.ts';
 
 /** The read of the bill of a table on `/partner/v1` (step PG3): codes made the way the till makes them, bills written by the store key (PUT) or put in the database as the legacy would leave them. */
@@ -52,7 +52,7 @@ const fixedCode = async (tableId = TABLE) => {
 };
 const variableCode = async (billId: string, tableId = TABLE) => {
   const { kid, secret } = await keyOf();
-  return encodeCode(kid, dynamicTag(secret, kid, tableId, billId));
+  return encodeCode(kid, dynamicTag(dynamicKeyOf(secret), kid, tableId, billId));
 };
 
 const line = (id: string, taxed: number, qt = 1, extra: Document = {}): Document => ({ _id: hex(new ObjectId()), code: 'PZ', name: { it: id }, type: 'product', price: { price: taxed / 1.1, taxed, discount: 0, tax: 10 }, qt, timestampId: id, sent: false, ...extra });

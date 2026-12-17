@@ -14,7 +14,7 @@ import { genOf } from './table-qr.keys.repository.ts';
 import type { TableQrKeysRepository } from './table-qr.keys.repository.ts';
 import type { TableQrPlaceReader } from './table-qr.places.ts';
 import { sanitizeName } from './table-qr.names.ts';
-import { billRef, dynamicTag, lineRef, parseCode, sameTag, staticTag } from './table-qr.rule.ts';
+import { billRef, dynamicKeyOf, dynamicTag, lineRef, parseCode, sameTag, staticTag } from './table-qr.rule.ts';
 import type { TableQrKey, TableQrMode } from './table-qr.types.ts';
 
 /** Bucket of the codes an integrator sent that resolved to nothing, per minute. */
@@ -146,8 +146,9 @@ export function createTableQrResolver(deps: TableQrResolverDeps): TableQrResolve
         }
       }
     } else {
+      const dynamicKey = dynamicKeyOf(secret);
       for (const bill of await places.openBills(holder, access, key.placeId)) {
-        if (sameTag(parsed.tag, dynamicTag(secret, parsed.kid, bill.tableId, bill.billId))) {
+        if (sameTag(parsed.tag, dynamicTag(dynamicKey, parsed.kid, bill.tableId, bill.billId))) {
           found = { tableId: bill.tableId, billId: bill.billId };
         }
       }

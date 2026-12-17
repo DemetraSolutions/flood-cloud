@@ -9,7 +9,14 @@ import { openTestDatabases } from '../helpers/mongo.ts';
 import type { TestDatabases } from '../helpers/mongo.ts';
 import { startStoreWorld } from '../helpers/store-keys.ts';
 import type { ActivatedKey, StoreWorld } from '../helpers/store-keys.ts';
-import { parseCode } from '../../src/modules/table-qr/table-qr.rule.ts';
+import { randomBytes } from 'node:crypto';
+import type { TableQrConfig } from '../../src/config.ts';
+import { openTableQrSecret } from '../../src/modules/table-qr/table-qr.cipher.ts';
+import { dynamicKeyOf, parseCode } from '../../src/modules/table-qr/table-qr.rule.ts';
+import { Secret } from '../../src/shared/security/secret.ts';
+
+const KEK = randomBytes(32).toString('base64url');
+const qrConfig: TableQrConfig = { kek: { id: 'test-kek', key: new Secret(KEK) }, previousKek: null, baseUrl: 'https://pay.example.test/t' };
 
 /** The QR codes of the tables (step PG2): the backoffice routes, the read of the till and the events, over a real MongoDB. */
 let ctx: TestDatabases;
@@ -54,7 +61,7 @@ async function configure(type: 'static' | 'dynamic' = 'static', extra: Document 
 
 before(async () => {
   ctx = await openTestDatabases();
-  world = await startStoreWorld(ctx, { rateLimiter: limiter, env: { RATE_LIMIT_INTEGRATOR_ADMIN_PER_USER: '30' } });
+  world = await startStoreWorld(ctx, { rateLimiter: limiter, env: { RATE_LIMIT_INTEGRATOR_ADMIN_PER_USER: '30', TABLE_QR_KEK: KEK } });
   store = await world.activate(own());
 });
 after(async () => {
@@ -350,6 +357,10 @@ describe('what the till reads', () => {
     assert.match(first.body.data.secret, /^[A-Za-z0-9_-]{43}$/);
     const [stored, ...rest] = await keysOf();
     assert.equal(rest.length, 0);
+    // The till gets the derived key K_dyn, never the secret K of the place.
+    const secret = openTableQrSecret(qrConfig, stored!['secret'], stored!['kid'], stored!['groupId'], stored!['placeId']);
+    assert.notEqual(first.body.data.secret, secret.toString('base64url'));
+    assert.equal(first.body.data.secret, dynamicKeyOf(secret).toString('base64url'));
     assert.equal(first.body.data.kid, stored!['kid']);
     assert.deepEqual(stored!['createdBy'], { kind: 'store', id: new ObjectId(store.keyId) });
     assert.ok(stored!['secretDelivered'] instanceof Date);

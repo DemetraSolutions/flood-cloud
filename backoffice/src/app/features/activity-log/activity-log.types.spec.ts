@@ -78,12 +78,13 @@ describe('activity log types', () => {
       'integrator.keyAdded': 'INTEGRATOR_KEY_ADDED',
       'integrator.keyRevoked': 'INTEGRATOR_KEY_REVOKED',
       'integrator.assertionRejected': 'INTEGRATOR_ASSERTION_REJECTED',
+      'dpopProof.replayed': 'DPOP_PROOF_REPLAYED',
       'integratorGrant.created': 'INTEGRATOR_GRANT_CREATED',
       'integratorGrant.updated': 'INTEGRATOR_GRANT_UPDATED',
       'integratorGrant.revoked': 'INTEGRATOR_GRANT_REVOKED',
       'integratorGrant.acknowledged': 'INTEGRATOR_GRANT_ACKNOWLEDGED',
     };
-    expect(Object.keys(labels)).toHaveLength(12);
+    expect(Object.keys(labels)).toHaveLength(13);
     for (const [action, key] of Object.entries(labels)) {
       expect(ACTIVITY_ACTIONS).toContain(action);
       expect(actionLabelKey(action)).toBe(`ACTIVITY.ACTION.${key}`);
