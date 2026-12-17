@@ -44,6 +44,8 @@ export interface ResetProgress {
   readonly movementsDeleted?: number;
   /** Added to the count of the products rewritten. */
   readonly productsProcessed?: number;
+  /** Added to the count of the serial numbers that were not put back (the product would have had more than the most it keeps). */
+  readonly serialsDropped?: number;
 }
 
 /** How a job ends. */
@@ -135,6 +137,7 @@ export function createResetRepository(databases: Databases): ResetRepository {
           movementsDeleted: 0,
           productsTotal: null,
           productsProcessed: 0,
+          serialsDropped: 0,
           stockCursor: null,
           startedAt: null,
           finishedAt: null,
@@ -171,9 +174,9 @@ export function createResetRepository(databases: Databases): ResetRepository {
     release: (principal, access, id, owner) => releaseLease(resets(principal, access), id, owner),
 
     save: async (principal, access, id, owner, progress) => {
-      const { movementsDeleted, productsProcessed, ...set } = progress;
+      const { movementsDeleted, productsProcessed, serialsDropped, ...set } = progress;
       const update: Document = { $set: { ...set, updatedAt: new Date() } };
-      const increments = { ...(movementsDeleted === undefined ? {} : { movementsDeleted }), ...(productsProcessed === undefined ? {} : { productsProcessed }) };
+      const increments = { ...(movementsDeleted === undefined ? {} : { movementsDeleted }), ...(productsProcessed === undefined ? {} : { productsProcessed }), ...(serialsDropped === undefined || serialsDropped === 0 ? {} : { serialsDropped }) };
       if (Object.keys(increments).length > 0) {
         update['$inc'] = increments;
       }

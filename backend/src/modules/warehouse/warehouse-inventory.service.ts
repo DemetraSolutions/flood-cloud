@@ -21,7 +21,10 @@ import type { WarehouseInventoryIndexGuard } from './warehouse-inventory.indexes
 import type { WarehouseIndexGuard } from './warehouse.indexes.ts';
 import { MAX_SCANNED_PRODUCTS } from './warehouse-inventory.repository.ts';
 import type { InventoryRepository, PerimeterProduct, StoredDifference } from './warehouse-inventory.repository.ts';
-import { INVENTORY_DEFAULT_LIMIT } from './warehouse-inventory.schemas.ts';
+import { INVENTORY_DEFAULT_LIMIT, MAX_COUNT_ALLOCATIONS, allocationsOf } from './warehouse-inventory.schemas.ts';
+import { hasTrackedDifference, judgeCount, judgeUntracked, trackedLine } from './warehouse-inventory.tracked.ts';
+import type { CountWrite, ProductTracking, TrackedLineView } from './warehouse-inventory.tracked.ts';
+import type { StorageRef } from '../stock/stock.repository.ts';
 import type { ConfirmBody, CountsBody, CreateInventoryBody, DifferencesQuery, InventoriesQuery, LinesQuery } from './warehouse-inventory.schemas.ts';
 import { decodeIdCursor, encodeIdCursor } from './warehouse-reset.schemas.ts';
 
@@ -30,6 +33,9 @@ export const INVENTORY_JOB_KIND = 'warehouse.inventoryConfirmation';
 
 /** How many blocks of the confirmation run inside the request that asks for it (blocks of up to 500 products): a session that needs more goes on in the background, and the request answers `202`. */
 export const INLINE_CONFIRMATION_BLOCKS = 2;
+
+/** How many blocks of counts one page of differences reads at most to fill itself (the counts of tracked products that turn out to have no difference are dropped). */
+const MAX_DIFFERENCE_READS = 10;
 
 /** Most movements the detail of a session lists (it has a count of all of them). */
 const MAX_LISTED_MOVEMENTS = 200;
@@ -81,6 +87,8 @@ export interface InventoryDetail {
     readonly failures: number;
     /** The generic code of why a `failed` session stopped (`internal`); `null` otherwise. */
     readonly error: { readonly code: string } | null;
+    /** Only when some part of a count of a tracked product was not applied as counted (step LT4): how many times each happened. `lotLimitReached` and `expiryRequired` (the quantity went to the part with no lot), `lotUnknown` (the lot was deleted after the count: the same), `lotCodeTaken` (a lot with the code of a new lot exists: the quantity went to it) and `serialLimitReached` (serial numbers left out). */
+    readonly anomalies?: Readonly<Record<string, number>>;
   } | null;
   /** The movements the confirmation wrote (the first {@link MAX_LISTED_MOVEMENTS}), and how many there are. */
   readonly movements: { readonly count: number; readonly ids: string[] };
@@ -115,6 +123,8 @@ export interface InventoryLine {
   readonly currentStock?: number | null;
   /** Only in a confirmed session: the difference that was applied (frozen), `null` for a product that was not counted or whose session was confirmed before the figures were frozen. */
   readonly difference?: number | null;
+  /** Only for a product tracked by lot or by serial number: the lots and the part with no lot, or the serial numbers, with what the storage holds, what was counted and the difference (no stock and no difference in a blind count). */
+  readonly tracked?: TrackedLineView;
 }
 
 /** A counted product whose count is not the stock. */
@@ -132,6 +142,8 @@ export interface InventoryDifference {
   readonly difference: number | null;
   /** The difference at the weighted average cost of the product (`0` when it has none; in a confirmed session, the cost frozen with the count). */
   readonly value: number | null;
+  /** Only for a product tracked by lot or by serial number: what differs per lot, in the part with no lot and in the serial numbers. */
+  readonly tracked?: TrackedLineView;
 }
 
 /** One page of a list of the inventory. */
@@ -164,7 +176,11 @@ export interface InventoryService {
    * Saves a block of counts (or takes them away with `null`) in one transaction that also checks the session is still open, so a count never lands in a session that is being confirmed or is over.
    *
    * @returns How many counts were saved and how many taken away.
-   * @throws {AppError} `NOT_FOUND`; `CONFLICT` (`state`/`notOpen`); `VALIDATION_ERROR` (`counts.N.productId` `incorrect`: not a product the session counts).
+   * A product tracked by lot may be counted by lot (`lots`, `unassigned`), or by its total alone: the confirmation then takes a shortage first from the part with no lot and then from the lots by expiry (or by entry), and puts a surplus in the part with no lot. A product tracked by
+   * serial number is counted by its numbers (`serials`). A count by lot is the whole truth about the product: a lot or a part that is not named is counted as zero.
+   *
+   * @throws {AppError} `NOT_FOUND`; `CONFLICT` (`state`/`notOpen`); `VALIDATION_ERROR` (`counts.N.productId` `incorrect`: not a product the session counts; `counts` `tooManyAllocations`: more than 3000 lots and serial numbers together; `counts.N.lots`, `unassigned` or `serials` `notTracked`; `counts.N.serials` `serialsRequired`;
+   * `counts.N.countedQuantity` `serialQuantity` or `countMismatch`; `counts.N.lots.M.lotId` `lotUnknown`; `counts.N.lots.M.newLot.code` `lotCodeTaken`; `counts.N.lots.M.newLot.expiry` `expiryRequired`).
    */
   putCounts(principal: AuthPrincipal, access: GroupAccess, id: ObjectId, body: CountsBody): Promise<{ readonly saved: number; readonly removed: number }>;
   /** Cancels an open session: no effect on the stock. @throws {AppError} `NOT_FOUND`; `CONFLICT` (`state`/`notOpen`). */
@@ -191,6 +207,8 @@ export interface InventoryServiceDeps {
   readonly indexes: WarehouseInventoryIndexGuard;
   /** The indexes of the `warehouse` collection (the movements of a session): started, never awaited by a request. */
   readonly warehouseIndexes: WarehouseIndexGuard;
+  /** Whether the group tracks lots and serial numbers (`settings.stockTracking` on): when it does not, a count may only be the total, whatever the products are. */
+  readonly stockTracking: (principal: ScopeHolder, access: GroupAccess) => Promise<boolean>;
   /** Whether the storage has a reset that is queued or running. */
   readonly resetActive: (principal: ScopeHolder, access: GroupAccess, storage: { readonly placeId: ObjectId; readonly storageId: ObjectId }) => Promise<boolean>;
   /** The pointers of the background jobs and the executor. */
@@ -264,6 +282,7 @@ export function inventoryDetail(stored: Document, progress: InventoryDetail['pro
             finishedAt: iso(confirmation['finishedAt']),
             failures: number(confirmation['failures']),
             error: confirmation['error'] === null || confirmation['error'] === undefined ? null : { code: String((confirmation['error'] as Document)['code']) },
+            ...anomaliesOf(confirmation['anomalies']),
           },
     movements,
     canceledAt: iso(stored['canceledAt']),
@@ -271,11 +290,17 @@ export function inventoryDetail(stored: Document, progress: InventoryDetail['pro
   };
 }
 
+/** The counters of the parts of a count that were not applied as counted, when there are some. */
+function anomaliesOf(raw: unknown): { readonly anomalies?: Readonly<Record<string, number>> } {
+  const entries = typeof raw === 'object' && raw !== null ? Object.entries(raw).flatMap(([code, count]) => (typeof count === 'number' && Number.isFinite(count) && count > 0 ? [[code, count] as const] : [])) : [];
+  return entries.length === 0 ? {} : { anomalies: Object.fromEntries(entries) };
+}
+
 /** A frozen figure of a count: a number, or `null` when it was never written (a session confirmed before the figures were frozen) or is not a number. */
 const frozen = (count: Document | undefined, field: 'expectedQuantity' | 'difference'): number | null => (typeof count?.[field] === 'number' && Number.isFinite(count[field]) ? count[field] : null);
 
 /** A line of the count. In a `confirmed` session the stock and the difference are the ones frozen on the count when it was applied (never the stock of today); a product that was not counted has none. */
-const lineOf = (product: PerimeterProduct, count: Document | undefined, blind: boolean, confirmed: boolean): InventoryLine => ({
+const lineOf = (product: PerimeterProduct, count: Document | undefined, blind: boolean, confirmed: boolean, tracked?: TrackedLineView): InventoryLine => ({
   productId: product.id.toHexString(),
   code: textOf(product.code),
   name: textsOf(product.name),
@@ -285,9 +310,10 @@ const lineOf = (product: PerimeterProduct, count: Document | undefined, blind: b
   countedBy: idText(count?.['countedBy']),
   ...(blind ? {} : { currentStock: confirmed ? frozen(count, 'expectedQuantity') : product.stock }),
   ...(confirmed ? { difference: frozen(count, 'difference') } : {}),
+  ...(tracked === undefined ? {} : { tracked }),
 });
 
-const differenceOf = (row: StoredDifference): InventoryDifference => ({
+const differenceOf = (row: StoredDifference, tracked: TrackedLineView | undefined): InventoryDifference => ({
   productId: row.productId.toHexString(),
   code: textOf(row.product.code),
   name: textsOf(row.product.name),
@@ -298,6 +324,7 @@ const differenceOf = (row: StoredDifference): InventoryDifference => ({
   currentStock: row.stock,
   difference: row.difference,
   value: row.value === null ? null : Math.round(row.value * 100) / 100,
+  ...(tracked === undefined ? {} : { tracked }),
 });
 
 /**
@@ -377,14 +404,24 @@ export function createInventoryService(deps: InventoryServiceDeps): InventorySer
     }
   };
 
+  /** The storage a session counts. */
+  const storageOf = (session: Document): StorageRef => ({ placeId: session['placeId'] as ObjectId, storageId: session['storageId'] as ObjectId });
+
+  /** The tracked part of the lines of some products: the products as the stock reads them (one read for the page) joined to their counts. `blind` hides the stock (the lines of a blind count); the differences ask for `false`, as they show the totals too. */
+  const trackedParts = async (principal: AuthPrincipal, access: GroupAccess, session: Document, rows: readonly { readonly id: ObjectId; readonly count: Document | undefined }[], blind: boolean): Promise<Map<string, TrackedLineView | undefined>> => {
+    const views = rows.length === 0 ? new Map() : await repository.trackedOf(principal, access, session, rows.map((row) => row.id));
+    return new Map(rows.map((row) => [row.id.toHexString(), trackedLine(views.get(row.id.toHexString()), row.count, storageOf(session), blind, session['state'] === 'confirmed')]));
+  };
+
   /** The page of lines that starts from the counts (only the counted products, no text): the order is the one of the products. */
   const countedLines = async (principal: AuthPrincipal, access: GroupAccess, session: Document, after: ObjectId | null, limit: number): Promise<InventoryPage<InventoryLine>> => {
     const rows = await repository.countsPage(principal, access, session['_id'] as ObjectId, after, limit + 1);
     const kept = rows.slice(0, limit);
     const found = new Map((await repository.productsByIds(principal, access, session, kept.map((row) => row['productId'] as ObjectId))).map((product) => [product.id.toHexString(), product]));
+    const parts = await trackedParts(principal, access, session, kept.flatMap((row) => (found.has((row['productId'] as ObjectId).toHexString()) ? [{ id: row['productId'] as ObjectId, count: row }] : [])), session['blind'] === true);
     const items = kept.flatMap((row) => {
       const product = found.get((row['productId'] as ObjectId).toHexString());
-      return product === undefined ? [] : [lineOf(product, row, session['blind'] === true, session['state'] === 'confirmed')];
+      return product === undefined ? [] : [lineOf(product, row, session['blind'] === true, session['state'] === 'confirmed', parts.get(product.id.toHexString()))];
     });
     return { items, page: { limit, next: rows.length > limit ? encodeIdCursor(kept[kept.length - 1]!['productId'] as ObjectId) : null } };
   };
@@ -401,12 +438,14 @@ export function createInventoryService(deps: InventoryServiceDeps): InventorySer
       const block = await repository.productsPage(principal, access, session, cursor, asked, query.q ?? null);
       exhausted = block.length < asked;
       const counts = await repository.countsFor(principal, access, session['_id'] as ObjectId, block.map((product) => product.id));
+      const passing = block.filter((product) => wanted === null || wanted === counts.has(product.id.toHexString()));
+      const parts = await trackedParts(principal, access, session, passing.slice(0, limit + 1 - items.length).map((product) => ({ id: product.id, count: counts.get(product.id.toHexString()) })), session['blind'] === true);
       for (const product of block) {
         cursor = product.id;
         scanned += 1;
         const count = counts.get(product.id.toHexString());
         if (wanted === null || wanted === (count !== undefined)) {
-          items.push({ line: lineOf(product, count, session['blind'] === true, session['state'] === 'confirmed'), id: product.id });
+          items.push({ line: lineOf(product, count, session['blind'] === true, session['state'] === 'confirmed', parts.get(product.id.toHexString())), id: product.id });
           if (items.length > limit) {
             break;
           }
@@ -495,10 +534,26 @@ export function createInventoryService(deps: InventoryServiceDeps): InventorySer
     differences: async (principal, access, id, query) => {
       const session = await stored(principal, access, id);
       const limit = query.limit ?? INVENTORY_DEFAULT_LIMIT;
-      const after = query.cursor === undefined ? null : decodeIdCursor(query.cursor);
-      const rows = await repository.differences(principal, access, session, after, limit + 1);
-      const kept = rows.slice(0, limit);
-      return { items: kept.map(differenceOf), page: { limit, next: rows.length > limit ? encodeIdCursor(kept[kept.length - 1]!.productId) : null } };
+      const items: { readonly item: InventoryDifference; readonly id: ObjectId }[] = [];
+      let cursor = query.cursor === undefined ? null : decodeIdCursor(query.cursor);
+      let exhausted = false;
+      // The counts of tracked products counted in detail are read even when their total is the stock, because their lots or their serial numbers can differ: the ones that do not are dropped, so a block can give fewer than asked and the next one is read.
+      for (let reads = 0; items.length <= limit && !exhausted && reads < MAX_DIFFERENCE_READS; reads += 1) {
+        const asked = limit + 1 - items.length;
+        const rows = await repository.differences(principal, access, session, cursor, asked);
+        exhausted = rows.length < asked;
+        const parts = await trackedParts(principal, access, session, rows.map((row) => ({ id: row.productId, count: row.count })), false);
+        for (const row of rows) {
+          cursor = row.productId;
+          const part = parts.get(row.productId.toHexString());
+          if (row.difference !== 0 || hasTrackedDifference(part)) {
+            items.push({ item: differenceOf(row, part), id: row.productId });
+          }
+        }
+      }
+      const kept = items.slice(0, limit);
+      const more = items.length > limit || !exhausted;
+      return { items: kept.map((entry) => entry.item), page: { limit, next: more ? encodeIdCursor(items.length > limit ? kept[kept.length - 1]!.id : cursor!) : null } };
     },
 
     putCounts: async (principal, access, id, body) => {
@@ -506,19 +561,37 @@ export function createInventoryService(deps: InventoryServiceDeps): InventorySer
       if (session['state'] !== 'open') {
         throw conflict('state', 'notOpen');
       }
+      if (allocationsOf(body.counts) > MAX_COUNT_ALLOCATIONS) {
+        throw invalid([{ field: 'counts', issue: 'tooManyAllocations' }]);
+      }
       const inside = await repository.productsInPerimeter(principal, access, session, body.counts.map((count) => count.productId));
       const outside = body.counts.flatMap((count, index) => (inside.has(count.productId.toHexString()) ? [] : [{ field: `counts.${String(index)}.productId`, issue: 'incorrect' }]));
       if (outside.length > 0) {
         throw invalid(outside);
       }
+      // What each product tracks decides what a count may say (lots, serial numbers); a product that is not tracked, or a group that does not track, has only the total.
+      const enabled = await deps.stockTracking(principal, access);
+      const products = enabled ? await repository.trackingOf(principal, access, body.counts.filter((count) => count.countedQuantity !== null).map((count) => count.productId)) : new Map<string, ProductTracking>();
+      const writes: CountWrite[] = [];
+      const problems: ErrorDetail[] = [];
+      body.counts.forEach((count, index) => {
+        const judged = enabled ? judgeCount(count, products.get(count.productId.toHexString()), `counts.${String(index)}.`) : judgeUntracked(count, `counts.${String(index)}.`);
+        problems.push(...judged.problems);
+        if (judged.write !== null) {
+          writes.push(judged.write);
+        }
+      });
+      if (problems.length > 0) {
+        throw invalid(problems);
+      }
       const at = new Date(deps.now());
       // The session is touched in the same transaction as the counts: a confirmation that begins at the same time conflicts with the write, and the one that loses runs again and finds the session no longer open.
-      const open = await inGroupTransaction(principal, access, databases, (transaction) => deps.repositoryOver(sessionDatabases(databases, transaction, access.groupId)).writeCounts(principal, access, id, body.counts, principal.userId, at));
+      const open = await inGroupTransaction(principal, access, databases, (transaction) => deps.repositoryOver(sessionDatabases(databases, transaction, access.groupId)).writeCounts(principal, access, id, writes, principal.userId, at));
       if (!open) {
         throw conflict('state', 'notOpen');
       }
-      const removed = body.counts.filter((count) => count.countedQuantity === null).length;
-      return { saved: body.counts.length - removed, removed };
+      const removed = writes.filter((count) => count.countedQuantity === null).length;
+      return { saved: writes.length - removed, removed };
     },
 
     cancel: async (principal, access, id, client) => {

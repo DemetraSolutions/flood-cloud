@@ -4,7 +4,9 @@ import {
   groupFailureMessage,
   hasFieldDetails,
   isGroupConflict,
+  isGroupPrecondition,
   renameFields,
+  withoutIssue,
 } from './group-errors';
 
 const detail = { field: 'name', issue: 'REQUIRED' };
@@ -42,5 +44,24 @@ describe('group errors', () => {
     expect(renamed.details).toEqual([{ field: 'x.name', issue: 'REQUIRED' }]);
     expect(renamed.code).toBe('VALIDATION_ERROR');
     expect(renamed.requestId).toBe('req-1');
+  });
+
+  it('recognises the 412 of a write that lost a race', () => {
+    expect(isGroupPrecondition(apiError('PRECONDITION_FAILED'))).toBe(true);
+    expect(isGroupPrecondition(apiError('CONFLICT'))).toBe(false);
+    expect(isGroupPrecondition(new Error('x'))).toBe(false);
+  });
+
+  it('drops the details of one issue and keeps the rest', () => {
+    const error = apiError('CONFLICT', [
+      { field: 'features.stockTracking', issue: 'stockTrackingNeedsStoreKeys' },
+      { field: 'places.a', issue: 'noStoreKey' },
+    ]);
+    const kept = withoutIssue(error, 'noStoreKey');
+    expect(kept.details).toEqual([
+      { field: 'features.stockTracking', issue: 'stockTrackingNeedsStoreKeys' },
+    ]);
+    expect(kept.code).toBe('CONFLICT');
+    expect(kept.requestId).toBe('req-1');
   });
 });

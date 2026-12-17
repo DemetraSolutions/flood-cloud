@@ -1,4 +1,4 @@
-/** The error codes of RFC 6749 (and RFC 8707 `invalid_target`, RFC 7591, RFC 9207 context) the OAuth server answers with. */
+/** The error codes of RFC 6749 (and RFC 8707 `invalid_target`, RFC 7591, RFC 9449 `invalid_dpop_proof`, RFC 9207 context) the OAuth server answers with. */
 export type OAuthErrorCode =
   | 'invalid_request'
   | 'invalid_client'
@@ -13,7 +13,8 @@ export type OAuthErrorCode =
   | 'request_uri_not_supported'
   | 'invalid_redirect_uri'
   | 'invalid_client_metadata'
-  | 'temporarily_unavailable';
+  | 'temporarily_unavailable'
+  | 'invalid_dpop_proof';
 
 /** HTTP status of each error code. */
 const STATUS: Readonly<Record<OAuthErrorCode, number>> = {
@@ -31,6 +32,7 @@ const STATUS: Readonly<Record<OAuthErrorCode, number>> = {
   invalid_redirect_uri: 400,
   invalid_client_metadata: 400,
   temporarily_unavailable: 429,
+  invalid_dpop_proof: 400,
 };
 
 /**

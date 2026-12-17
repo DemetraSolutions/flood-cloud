@@ -359,9 +359,8 @@ describe('startWorker', () => {
           BUILD_SHA: 'sha-1',
           LOOP_INTERVAL_MS: '1000',
           HEALTH_STALE_MS: '40000',
-          // A configuration meant for `send` is ignored: nothing is parsed, nothing is decrypted.
+          // The hubs and the Aruba environment of a `send` configuration are ignored (the private key is rejected: see config tests).
           WORKER_HUBS: 'aruba',
-          CREDENTIALS_PRIVATE_KEY: 'not-a-key',
           ARUBA_ENVIRONMENT: 'nonsense',
         });
         const { proc, out } = fakeProcess(environment);

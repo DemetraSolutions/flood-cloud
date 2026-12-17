@@ -13,6 +13,7 @@ library;
 import 'dart:math';
 
 import 'json.dart';
+import 'tracking.dart';
 
 /// Values accepted by the `family` filter of the products list.
 abstract final class StoreProductFamilies {
@@ -118,6 +119,7 @@ final class StoreProduct {
     required this.brandId,
     required this.categoryIds,
     required this.prices,
+    this.tracking = StoreTracking.none,
     required this.editable,
     required this.placeEditable,
     required this.trashed,
@@ -143,6 +145,7 @@ final class StoreProduct {
     prices: List.unmodifiable(
       jsonList(json, 'prices').map(StorePrice.fromJson),
     ),
+    tracking: StoreTracking.parse(json['tracking']),
     editable: optBool(json, 'editable'),
     placeEditable: optBool(json, 'placeEditable'),
     trashed: optBool(json, 'trashed'),
@@ -189,6 +192,12 @@ final class StoreProduct {
 
   /// Prices, in decimal currency units.
   final List<StorePrice> prices;
+
+  /// How the product is tracked (lots, expiry, serial numbers); [StoreTracking.none]
+  /// when it is not or when the field is absent. The store reads it only. Lot
+  /// barcodes are not among the barcodes of the product: read them with
+  /// `catalog.lots`.
+  final StoreTracking tracking;
 
   /// Whether the store may change the **whole** product.
   final bool editable;

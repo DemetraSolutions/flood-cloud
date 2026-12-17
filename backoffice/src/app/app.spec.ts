@@ -279,6 +279,7 @@ describe('routes', () => {
       ['/settings/countries', psa(['countries:manage']), '⟦COUNTRIES.TITLE⟧'],
       ['/settings/security', psa(['securityPolicy:manage']), '⟦SECURITY_POLICY.TITLE⟧'],
       ['/tools/e-invoicing', psa(['eInvoicingAccounts:manage']), '⟦EINVOICING.TITLE⟧'],
+      ['/tools/integrators', psa(['integrators:read']), '⟦INTEGRATORS.TITLE⟧'],
       ['/settings/countries/IT', psa(['countries:manage']), '⟦COUNTRIES.DETAIL_TITLE⟧'],
     ])('lazy-loads %s', async (url, profile, expected) => {
       expect(await go(url, profile)).toBe(expected);
@@ -373,6 +374,38 @@ describe('routes', () => {
       TestBed.inject(HttpTestingController).match(() => true);
     });
 
+    it('lazy-loads the record of an integrator', async () => {
+      setup();
+      sessionStorage.clear();
+      signIn(psa(['integrators:read']));
+      vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+      const harness = await RouterTestingHarness.create();
+      await harness.navigateByUrl('/tools/integrators/i1');
+      expect(
+        (harness.routeNativeElement as HTMLElement).querySelector('fc-integrator-page'),
+      ).not.toBeNull();
+      TestBed.inject(HttpTestingController).match(() => true);
+    });
+
+    it('lazy-loads the integrations section of a group', async () => {
+      setup();
+      sessionStorage.clear();
+      signIn({ role: 'SA', permissions: ['groups:read', 'integratorGrants:read', 'profile:read'] });
+      vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+      const harness = await RouterTestingHarness.create();
+      await harness.navigateByUrl(`/groups/${GROUP}/settings/integrator-grants`);
+      TestBed.inject(HttpTestingController)
+        .expectOne((r) => r.url.endsWith(`/v1/groups/${GROUP}`))
+        .flush({ data: fakeGroup({ id: GROUP }) });
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      harness.detectChanges();
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      harness.detectChanges();
+      const root = harness.routeNativeElement as HTMLElement;
+      expect(root.querySelector('fc-group-integrator-grants')).not.toBeNull();
+      TestBed.inject(HttpTestingController).match(() => true);
+    });
+
     it.each([
       ['fidelity/card-types', 'fidelity:read', 'CARD_TYPES'],
       ['fidelity/points-collections', 'fidelity:read', 'POINTS_COLLECTIONS'],
@@ -427,6 +460,9 @@ describe('routes', () => {
       ['/settings/countries', psa([])],
       ['/settings/security', psa([])],
       ['/tools/e-invoicing', psa([])],
+      ['/tools/integrators', psa([])],
+      ['/tools/integrators/i1', { ...psa(['integrators:read']), role: 'D' as const }],
+      [`/groups/${GROUP}/settings/integrator-grants`, sa(['groups:read'])],
       ['/tools/e-invoicing', { ...psa(['eInvoicingAccounts:manage']), role: 'D' as const }],
       ['/settings/security', { ...psa(['securityPolicy:manage']), role: 'D' as const }],
       ['/settings/countries', { ...psa(['countries:manage']), role: 'D' as const }],

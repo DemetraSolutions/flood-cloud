@@ -39,6 +39,8 @@ export interface ResetDetail {
     readonly movementsTotal: number | null;
     readonly productsProcessed: number;
     readonly productsTotal: number | null;
+    /** Serial numbers that were not put back because the product would have had more than the most it keeps (`0` normally). */
+    readonly serialsDropped: number;
   };
   /** The id of the user who asked for the reset. */
   readonly requestedBy: string | null;
@@ -78,7 +80,7 @@ export function resetDetail(stored: Document, names: ReadonlyMap<string, string>
     state: stored['state'] as ResetDetail['state'],
     phase: typeof stored['phase'] === 'string' ? stored['phase'] : 'queued',
     cutoff: iso(stored['cutoff']),
-    progress: { movementsDeleted: count(stored['movementsDeleted']), movementsTotal: total(stored['movementsTotal']), productsProcessed: count(stored['productsProcessed']), productsTotal: total(stored['productsTotal']) },
+    progress: { movementsDeleted: count(stored['movementsDeleted']), movementsTotal: total(stored['movementsTotal']), productsProcessed: count(stored['productsProcessed']), productsTotal: total(stored['productsTotal']), serialsDropped: count(stored['serialsDropped']) },
     requestedBy: idText(stored['requestedBy']),
     requestedByName: names.get(idText(stored['requestedBy']) ?? '') ?? null,
     createdAt: iso(stored['createdAt']),

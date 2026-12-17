@@ -38,6 +38,12 @@ export class Textarea {
   readonly code = input(false, { transform: booleanAttribute });
   /** Disables the field. */
   readonly disabled = input(false, { transform: booleanAttribute });
+  /** `autocomplete` attribute. */
+  readonly autocomplete = input<string | null>(null);
+  /** `autocapitalize` attribute. */
+  readonly autocapitalize = input<string | null>(null);
+  /** `spellcheck` attribute. */
+  readonly spellcheck = input<'true' | 'false' | null>(null);
   /** Emitted when the field loses focus (to start showing errors). */
   readonly blurred = output<void>();
 

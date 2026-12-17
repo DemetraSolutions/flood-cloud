@@ -48,6 +48,12 @@ export const FIELD_ISSUES = [
   'size',
   'forbiddenCharacters',
   'tooFar',
+  'stockTrackingNeedsWarehouse',
+  'stockTrackingNeedsStoreKeys',
+  'stockTrackingInUse',
+  'trackingInUse',
+  'lotsWithoutExpiry',
+  'lotBarcodeTaken',
 ] as const;
 
 /** Name of a known field issue. */

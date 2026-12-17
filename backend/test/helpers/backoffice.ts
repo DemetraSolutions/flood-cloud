@@ -1,7 +1,7 @@
 import { randomBytes } from 'node:crypto';
 import { ObjectId } from 'mongodb';
 import type { Document } from 'mongodb';
-import { createBackofficeModules, createPublicApiModules } from '../../src/composition.ts';
+import { createBackofficeModules, createPartnerModule, createPublicApiModules } from '../../src/composition.ts';
 import type { GroupJobRunner } from '../../src/shared/jobs/group-jobs.ts';
 import type { StoreStreamHub, StoreStreamTiming } from '../../src/modules/store-events/store-events.hub.ts';
 import type { UsageMeter } from '../../src/modules/api-keys/usage-meter.ts';
@@ -160,6 +160,17 @@ const GENEROUS = {
   RATE_LIMIT_HOME_PER_USER: '100000',
   RATE_LIMIT_ACTIVATIONS_ADMIN_PER_USER: '100000',
   RATE_LIMIT_ACTIVATIONS_EXPORT_PER_USER: '100000',
+  RATE_LIMIT_UNAUTHENTICATED_PARTNER_PER_IP: '100000',
+  RATE_LIMIT_PARTNER_TOKEN_PER_IP: '100000',
+  RATE_LIMIT_PARTNER_TOKEN_PER_INTEGRATOR: '100000',
+  RATE_LIMIT_PARTNER_GROUP_PER_MINUTE: '100000',
+  RATE_LIMIT_INTEGRATOR_ADMIN_PER_USER: '100000',
+  PARTNER_API_DEFAULT_RATE_LIMIT_PER_MINUTE: '6000',
+  PARTNER_API_DEFAULT_DAILY_QUOTA: '1000000',
+  // The QR codes of the tables (step PG2): a key generated for this run, never a value of the repository.
+  TABLE_QR_KEK: randomBytes(32).toString('base64url'),
+  TABLE_QR_KEK_ID: 'test-kek',
+  TABLE_QR_BASE_URL: 'https://pay.example.test/t',
 };
 
 /**
@@ -192,6 +203,7 @@ export async function startBackoffice(ctx: TestDatabases, options: BackofficeOpt
       routes: { v1: [...modules.routes, ...(options.extraRoutes ?? [])], public: publicApi.routes },
       authenticate: { v1: modules.authenticate, store: modules.authenticateStore, public: publicApi.authenticate },
       groupAccess: { groups: modules.groups },
+      partner: createPartnerModule({ config, databases: ctx.databases, activityLog: activity, rateLimiter, logger: logs.logger, now: clock.now }),
       mcp: modules.mcp,
       ...(modules.oauth === undefined ? {} : { oauth: modules.oauth }),
       securityPolicy: modules.securityPolicy,

@@ -211,6 +211,10 @@ export interface DocumentLine {
   readonly taxId: string | null;
   /** The identifier the client gave the line (`timestampId` of the line when the document is replaced), `null` when it has none. */
   readonly timestampId: string | null;
+  /** The lot the goods of the line are of (step LT3, what `lotId` of the line takes when the document is replaced); `null` for none. */
+  readonly lot: { readonly id: string | null; readonly code: string | null; readonly expiry: string | null } | null;
+  /** The serial numbers of the goods of the line (step LT3); empty for none. */
+  readonly serials: readonly string[];
 }
 
 /** A product line of a document. */
@@ -241,7 +245,16 @@ function lineOf(raw: unknown, index: number, language: string | null, generics: 
     generic: productId !== null && generics.has(productId),
     taxId: productId === null ? textOf(objectOf(price?.['taxData'])?.['id'], 64) : null,
     timestampId: textOf(line?.['timestampId'], 64),
+    lot: lotOf(line?.['lot']),
+    serials: (Array.isArray(line?.['serials']) ? (line['serials'] as unknown[]) : []).flatMap((serial) => (typeof serial === 'string' ? [serial.slice(0, 64)] : [])).slice(0, 300),
   };
+}
+
+/** The lot of a stored line as the detail shows it; `null` for none. */
+function lotOf(raw: unknown): DocumentLine['lot'] {
+  const lot = objectOf(raw);
+  const view = { id: idOf(lot?.['id']), code: textOf(lot?.['code'], 64), expiry: dateOf(lot?.['expiry'])?.slice(0, 10) ?? null };
+  return Object.values(view).every((value) => value === null) ? null : view;
 }
 
 /** The totals of a document, in the currency of the group. */
@@ -435,7 +448,7 @@ function passiveOf(document: Document): DocumentPassive {
 /** What a credit note of an invoice took back, in the shape the body of a replacement takes (`creditLines`, `loadStock`). */
 export interface DocumentCredit {
   /** The lines of the invoice it takes back: the position of the line in the invoice (the `index` its detail shows) and the quantity credited. */
-  readonly lines: readonly { readonly index: number; readonly qt: number }[];
+  readonly lines: readonly { readonly index: number; readonly qt: number; readonly serials?: readonly string[] }[];
   /** Whether the credited goods go back into the warehouse. */
   readonly loadStock: boolean;
 }
@@ -686,7 +699,8 @@ function creditOf(document: Document): DocumentCredit | null {
       const line = objectOf(raw);
       const index = integerOf(line?.['index']);
       const qt = numberOf(line?.['quantity']);
-      return index === null || qt === null ? [] : [{ index, qt }];
+      const serials = (Array.isArray(line?.['serials']) ? (line['serials'] as unknown[]) : []).flatMap((serial) => (typeof serial === 'string' ? [serial.slice(0, 64)] : [])).slice(0, 300);
+      return index === null || qt === null ? [] : [{ index, qt, ...(serials.length === 0 ? {} : { serials }) }];
     }),
     loadStock: kept['loadStock'] !== false,
   };

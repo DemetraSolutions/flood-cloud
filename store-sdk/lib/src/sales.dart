@@ -13,6 +13,7 @@
 library;
 
 import 'json.dart';
+import 'tracking.dart';
 
 /// Kinds of `receiptType` of a sale.
 abstract final class StoreReceiptTypes {
@@ -116,6 +117,8 @@ final class StoreSaleLine {
     required this.taxId,
     required this.barcode,
     required this.returned,
+    this.lot,
+    this.serials = const [],
   });
 
   /// Reads one element of `products`; a [FormatException] if `index` is
@@ -142,6 +145,10 @@ final class StoreSaleLine {
       taxId: optString(json, 'taxId'),
       barcode: optString(json, 'barcode'),
       returned: optNum(json, 'returned') ?? 0,
+      lot: optJson(json, 'lot') == null
+          ? null
+          : StoreLineLot.fromJson(optJson(json, 'lot')!),
+      serials: stringList(json, 'serials'),
     );
   }
 
@@ -183,6 +190,14 @@ final class StoreSaleLine {
 
   /// Quantity already returned by refunds.
   final num returned;
+
+  /// The lot the stock of the line was taken from (LT3), or `null` for a line
+  /// with no lot. Read back as `{ id, code, expiry }`.
+  final StoreLineLot? lot;
+
+  /// The serial numbers of the line (empty when there are none). **Do not
+  /// log them**: they identify an item.
+  final List<String> serials;
 
   @override
   String toString() => 'StoreSaleLine(index: $index)';
@@ -291,6 +306,7 @@ final class StoreSaleRefundLine {
     required this.index,
     required this.productId,
     required this.quantity,
+    this.serials = const [],
   });
 
   /// Reads one element of a refund's `products`.
@@ -298,6 +314,7 @@ final class StoreSaleRefundLine {
     index: optInt(json, 'index'),
     productId: optString(json, 'productId'),
     quantity: optNum(json, 'quantity') ?? 0,
+    serials: stringList(json, 'serials'),
   );
 
   /// Position of the line of the sale.
@@ -308,6 +325,9 @@ final class StoreSaleRefundLine {
 
   /// Quantity returned.
   final num quantity;
+
+  /// The serial numbers returned (empty when none). Do not log them.
+  final List<String> serials;
 
   @override
   String toString() => 'StoreSaleRefundLine(index: $index)';

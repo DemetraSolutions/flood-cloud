@@ -111,6 +111,17 @@
           <dd>{{ number(confirmation.skipped) }}</dd>
         </div>
       </dl>
+      @let anomalies = anomalyRows(confirmation);
+      @if (anomalies.length > 0) {
+        <div class="warning" role="note">
+          <p>{{ 'WAREHOUSE.LOTS.INVENTORY.ANOMALIES_TITLE' | t }}</p>
+          <ul>
+            @for (row of anomalies; track $index) {
+              <li>{{ row }}</li>
+            }
+          </ul>
+        </div>
+      }
       @if (session.movements.count > 0) {
         <p>
           <a class="movements-link" [routerLink]="movementsRoute()" [queryParams]="movementsQuery(session)">{{ 'WAREHOUSE.INVENTORY.MOVEMENTS_ALL' | t: { count: number(session.movements.count) } }}</a>

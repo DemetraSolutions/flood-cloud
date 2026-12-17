@@ -2,6 +2,7 @@ import { inject } from '@angular/core';
 import { ActivatedRouteSnapshot, CanActivateFn, Router, Routes } from '@angular/router';
 import { feature, permission } from '../../core/auth/guards';
 import { inventoryRoutes } from './inventory-routes';
+import { lotReportRoutes } from './lot-reports-routes';
 import { reorderRoutes } from './reorder-routes';
 import { resetRoutes } from './reset-routes';
 import { stockRoutes } from './stock-routes';
@@ -45,6 +46,7 @@ export const warehouseRoutes: Routes = [
     loadComponent: () => import('./movement-detail').then((m) => m.MovementDetailPage),
   },
   ...stockRoutes,
+  ...lotReportRoutes,
   ...inventoryRoutes,
   ...reorderRoutes,
   ...resetRoutes,

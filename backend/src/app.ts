@@ -24,6 +24,8 @@ import type { RateLimiter } from './shared/security/rate-limit/rate-limiter.ts';
 import type { GroupsRepository } from './shared/security/scope/groups.repository.ts';
 import { createOAuthRouters } from './modules/mcp-oauth/oauth.router.ts';
 import type { OAuthModule } from './modules/mcp-oauth/oauth.router.ts';
+import { createPartnerRouter } from './modules/partner/partner.router.ts';
+import type { PartnerModule } from './modules/partner/partner.router.ts';
 import { createMcpRouter } from './modules/mcp/mcp.router.ts';
 import type { McpModule } from './modules/mcp/mcp.router.ts';
 import { mountRoutes } from './shared/http/routes.ts';
@@ -65,6 +67,8 @@ export interface AppDeps {
   readonly mcp?: McpModule;
   /** The OAuth 2.1 server of the MCP surface (`/oauth` and the discovery documents): its endpoints; the routers, with their own chain, are built here. Absent: none of them is mounted (`404`). */
   readonly oauth?: OAuthModule;
+  /** The partner API for the platform integrators (`/partner/v1`): the token endpoint, the routes and the authentication; the router, with its own chain, is built here. Absent: `/partner/v1` is not mounted (`404`). */
+  readonly partner?: PartnerModule;
   /** Group lookup for the `/v1` routes declaring `group: true`; PSA and D accesses are audited by the app itself. */
   readonly groupAccess?: { readonly groups: Pick<GroupsRepository, 'findAccess' | 'resolveCluster'> };
   /** The security policy in memory (the setting of the PSA): the mode of the hourly and daily limits comes from it. Absent: `RATE_LIMIT_API_SUSTAINED_MODE`, or `report` when `SECURITY_POLICY_FORCE_REPORT` is on (the emergency exit holds in every composition). */
@@ -101,6 +105,7 @@ export function createApp(deps: AppDeps): Express {
     apiRule: rules.apiPerUser,
     authFailureRule: rules.unauthenticatedPerIp,
     apiKeyAuthFailureRule: rules.unauthenticatedPublicPerIp,
+    partnerAuthFailureRule: rules.unauthenticatedPartnerPerIp,
     onExceeded: createRateLimitAudit(activityLog),
     sustained: { hour: rules.apiPerUserHour, day: rules.apiPerUserDay, mode: sustainedMode, onExceeded: createSustainedRateLimitAudit(activityLog) },
   };
@@ -148,6 +153,11 @@ export function createApp(deps: AppDeps): Express {
     rateLimit: rateLimitMount,
   });
   app.use(API_PREFIXES.public, publicApi);
+
+  if (deps.partner !== undefined) {
+    // Outside `/v1`, with a chain of its own: no CORS, no cookie, DPoP-bound tokens, every answer `no-store`, the kill switch of the PSA.
+    app.use(API_PREFIXES.partner, createPartnerRouter({ module: deps.partner, rateLimit: rateLimitMount, rules, securityPolicy: deps.securityPolicy }));
+  }
 
   if (deps.mcp !== undefined) {
     // Outside `/v1`, with a chain of its own: no CORS, only POST, the origin allowlist of the MCP server, the personal tokens and their limits.

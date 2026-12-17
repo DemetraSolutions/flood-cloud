@@ -38,7 +38,7 @@ import { actionFailure, kindTitleKey } from '../documents-labels';
 import { DocumentDetail, DocumentKind, documentsRoute, kindOfSlug, OBJECT_ID } from '../documents.types';
 import { EditorCredit } from './editor-credit';
 import { DocumentEditorApi } from './editor-api';
-import { problemText, issueText } from './editor-errors';
+import { isStockRefusal, problemText, issueText } from './editor-errors';
 import { EditorExtras } from './editor-extras';
 import { EditorLines, LinePick, LoadChange } from './editor-lines';
 import {
@@ -61,6 +61,7 @@ import {
   isLocalInstant,
   textIssue,
 } from './editor-model';
+import { ProductTracking, serialsIssue, Tracking } from '../lot-serials';
 import { EditorPayments } from './editor-payments';
 import { suggestPayment, withSuggestedPayments } from './editor-payment-defaults';
 import { EDITOR_RULES, EditorRules, INVOICE_DOCUMENT_TYPES } from './editor-rules';
@@ -347,7 +348,7 @@ export class DocumentEditor {
         const kept = this.isEdit() ? detail.credit : null;
         const rows = invoice.lines.map((line) => {
           const taken = kept?.lines.find((entry) => entry.index === line.index);
-          return { index: line.index, selected: taken !== undefined, qt: String(taken?.qt ?? line.quantity) };
+          return { index: line.index, selected: taken !== undefined, qt: String(taken?.qt ?? line.quantity), serials: [...(taken?.serials ?? [])] };
         });
         // The credit note being changed starts from what it took back (every line it names, with its quantity).
         return kept === null
@@ -378,6 +379,7 @@ export class DocumentEditor {
     source: this.newSource(),
     creditFrom: this.creditFrom(),
     gathers: this.gathers(),
+    tracking: this.trackingKinds(),
     original: this.isEdit() && this.source() !== null ? { date: (this.source() as DocumentDetail).date, number: (this.source() as DocumentDetail).number?.toString() ?? '' } : null,
   }));
 
@@ -385,6 +387,10 @@ export class DocumentEditor {
     const requiredText = (value: string) => (value === '' ? { kind: 'required' } : undefined);
     const numberKind = (text: string, limits: Parameters<typeof numberIssue>[1]) => {
       const issue = numberIssue(text, limits);
+      return issue === undefined ? undefined : { kind: issue };
+    };
+    const serialsKind = (serials: readonly string[]) => {
+      const issue = serialsIssue(serials);
       return issue === undefined ? undefined : { kind: issue };
     };
     validate(path.companyId, ({ value }) => requiredText(value()));
@@ -432,12 +438,14 @@ export class DocumentEditor {
       validate(line.discount, ({ value }) => numberKind(value(), { min: 0, max: 100, required: false }));
       validate(line.name, ({ value, valueOf }) => (valueOf(line.productId) === '' ? requiredText(value().trim()) : undefined));
       validate(line.taxId, ({ value, valueOf }) => (valueOf(line.productId) === '' ? requiredText(value()) : undefined));
+      validate(line.serials, ({ value }) => serialsKind(value()));
     });
     applyEach(path.payments, (payment) => {
       validate(payment.amount, ({ value }) => numberKind(value(), { min: 0, max: 1_000_000_000, required: false }));
       validate(payment.dueDate, ({ value }) => (value() === '' || isDay(value()) ? undefined : { kind: 'format' }));
     });
     applyEach(path.credit, (row) => {
+      validate(row.serials, ({ value, valueOf }) => (valueOf(row.selected) ? serialsKind(value()) : undefined));
       validate(row.qt, ({ value, valueOf }) => (valueOf(row.selected) ? numberKind(value(), { min: 0, max: 1_000_000, required: true, exclusiveMin: true }) : undefined));
     });
   });
@@ -513,6 +521,39 @@ export class DocumentEditor {
     },
   });
   protected readonly ratios = computed<ReadonlyMap<string, number | null>>(() => (this.ratiosRead.hasValue() ? this.ratiosRead.value() : new Map()));
+  /** The group tracks the stock and the type moves it: the lines may carry a lot and serial numbers. */
+  private readonly stockTracked = computed(() => this.warehouse() && this.features.enabledFor(this.groupId(), 'stockTracking'));
+  private readonly trackingCache = new Map<string, Promise<ProductTracking>>();
+  private readonly trackingIds = computed(() => {
+    if (!this.stockTracked() || !this.session.can('products:read')) {
+      return undefined;
+    }
+    const ids = [...new Set(this.model().lines.map((line) => line.productId).filter((id) => id !== ''))].sort();
+    return ids.length === 0 ? undefined : ids.join(',');
+  });
+  private readonly trackingRead = resource({
+    params: () => this.trackingIds(),
+    loader: async ({ params }): Promise<ReadonlyMap<string, ProductTracking>> => {
+      const ids = params.split(',');
+      const infos = await Promise.all(
+        ids.map((id) => {
+          const known = this.trackingCache.get(id) ?? this.api.tracking(this.groupId(), id);
+          this.trackingCache.set(id, known);
+          // A failed read is not kept: the next change of the lines asks again.
+          known.catch(() => this.trackingCache.delete(id));
+          return known;
+        }),
+      );
+      return new Map(ids.map((id, at) => [id, infos[at]]));
+    },
+  });
+  /** How the products of the lines are tracked and their lots, by id. */
+  protected readonly tracking = computed<ReadonlyMap<string, ProductTracking>>(() => (this.trackingRead.hasValue() ? this.trackingRead.value() : new Map()));
+  protected readonly trackingFailed = computed(() => this.trackingRead.error() !== undefined);
+  /** What the body needs to know of the products: only when the stock is tracked (`null`: no lot and no serial numbers are sent). */
+  private readonly trackingKinds = computed<ReadonlyMap<string, Tracking> | null>(() =>
+    this.stockTracked() ? new Map([...this.tracking()].map(([id, info]) => [id, info.tracking])) : null,
+  );
   /** Whether each product found by the search is a generic one (`generic` of the hit), by id. */
   private readonly genericHits = new Map<string, boolean>();
   /** The name of the customer chosen, until the form is read again. */
@@ -674,7 +715,7 @@ export class DocumentEditor {
   }
 
   protected pickProduct(pick: LinePick): void {
-    this.updateLine(pick.index, (line) => ({ ...line, productId: pick.option?.value ?? '', label: pick.option?.label ?? '', generic: this.genericHits.get(pick.option?.value ?? '') ?? false }));
+    this.updateLine(pick.index, (line) => ({ ...line, productId: pick.option?.value ?? '', label: pick.option?.label ?? '', generic: this.genericHits.get(pick.option?.value ?? '') ?? false, lotId: '', serials: [] }));
   }
 
   /** The user typed a quantity of load: the quantity in sale units follows (quantity = load × ratio). */
@@ -764,7 +805,9 @@ export class DocumentEditor {
         }
       }
       this.problems.set(rest);
-      if (errors.length === 0 || error.code === 'CONFLICT') {
+      if (isStockRefusal(error.details)) {
+        this.failure.set(this.i18n.t('DOCUMENTS.LOTS.STOCK_REFUSED'));
+      } else if (errors.length === 0 || error.code === 'CONFLICT') {
         this.failure.set(actionFailure(this.i18n, error).message);
       }
       return errors;

@@ -91,6 +91,10 @@ const unitPrice = (): Schema<number, false> => decimalNumber(0, MAX_UNIT_PRICE, 
 /** A percentage of 0 to 100 with at most `decimals` decimals. */
 const percentage = (decimals: number): Schema<number, false> => decimalNumber(0, 100, decimals);
 
+/** The serial numbers of a line (step LT3): 1 to 300 numbers of 1 to 64 characters, no control character, without repeats. */
+const serialNumbers = (): Schema<string[], false> =>
+  refine(array(refine(string({ min: 1, max: 64, trim: true }), (value) => (HIDDEN_CHARACTERS.test(value) ? [''] : []), 'pattern'), { min: 1, max: 300 }), (values) => (new Set(values).size === values.length ? [] : ['']), 'incorrect');
+
 /** One line of the document as the client sends it. A line with `productId` is a product of the catalog; without it, a free line. */
 const lineSchema = refine(
   refine(
@@ -108,6 +112,10 @@ const lineSchema = refine(
         discount: optional(percentage(LINE_DISCOUNT_DECIMALS)),
         /** The id of a tax rate of the group: only on a free line, whose rate and nature it gives (a product has its own). */
         taxId: optional(identifier()),
+        /** The lot the goods are of (step LT3): a delivery note, an invoice or a credit note of a product tracked by lot; the stock chooses by itself (the soonest expiry, or the oldest lot) when absent. */
+        lotId: optional(objectId()),
+        /** The serial numbers of the goods (step LT3): a product tracked by serial number needs as many as the quantity. */
+        serials: optional(serialNumbers()),
       }),
       (line) => (line.net !== undefined && line.gross !== undefined ? ['gross'] : []),
       'notAllowed',
@@ -126,7 +134,7 @@ export type BodyLine = Infer<typeof lineSchema>;
 const creditQuantity = (): Schema<number, false> => refine(decimalNumber(-MAX_LINE_QUANTITY, MAX_LINE_QUANTITY, QUANTITY_DECIMALS), (value) => (Math.abs(value) < 10 ** -QUANTITY_DECIMALS ? [''] : []), 'minimum');
 
 /** One line of an invoice a credit note takes back (step DOC5): the position of the line in the invoice (the one the detail of the invoice shows) and the quantity credited, with the sign of the quantity invoiced and at most as much (above zero and at most the quantity invoiced; for a line invoiced with a negative quantity, below zero and at least the quantity invoiced). */
-export const creditLineSchema = object({ index: integer({ min: 0, max: MAX_DOCUMENT_LINES - 1 }), qt: creditQuantity() });
+export const creditLineSchema = object({ index: integer({ min: 0, max: MAX_DOCUMENT_LINES - 1 }), qt: creditQuantity(), serials: optional(serialNumbers()) });
 
 /** A line of the selection of a credit note, validated. */
 export type CreditLine = Infer<typeof creditLineSchema>;

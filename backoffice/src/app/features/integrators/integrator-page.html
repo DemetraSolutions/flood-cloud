@@ -1,0 +1,205 @@
+@if (failed()) {
+  <fc-page-header [heading]="'INTEGRATORS.TITLE' | t" />
+  <fc-error-state
+    [title]="'INTEGRATORS.RECORD_LOAD_ERROR' | t"
+    [message]="errorMessage()"
+    [requestId]="loadError()?.requestId ?? null"
+    (retry)="resource.reload()"
+  />
+} @else if (integrator(); as item) {
+  <fc-page-header [heading]="item.name" helpId="integrators">
+    <ng-container fcPageActions>
+      <fc-integrator-status-badge [status]="item.status" />
+    </ng-container>
+  </fc-page-header>
+  <p><a routerLink="/tools/integrators">{{ 'INTEGRATORS.BACK' | t }}</a></p>
+
+  @if (item.status === 'revoked') {
+    <p class="notice" role="status">{{ 'INTEGRATORS.REVOKED_NOTICE' | t }}</p>
+  } @else if (item.status === 'suspended') {
+    <p class="notice" role="status">{{ 'INTEGRATORS.SUSPENDED_NOTICE' | t }}</p>
+  }
+
+  @if (editable()) {
+    <div class="actions">
+      <button fc-button variant="secondary" (click)="openEdit()">{{ 'INTEGRATORS.EDIT' | t }}</button>
+      @if (item.status === 'active') {
+        <button fc-button variant="secondary" (click)="askTransition('suspend')">
+          {{ 'INTEGRATORS.TRANSITION.SUSPEND.ACTION' | t }}
+        </button>
+      } @else {
+        <button fc-button variant="secondary" (click)="askTransition('reactivate')">
+          {{ 'INTEGRATORS.TRANSITION.REACTIVATE.ACTION' | t }}
+        </button>
+      }
+      <button fc-button variant="danger" (click)="askTransition('revoke')">
+        {{ 'INTEGRATORS.TRANSITION.REVOKE.ACTION' | t }}
+      </button>
+    </div>
+  }
+
+  <section aria-labelledby="integrator-data">
+    <h2 id="integrator-data">{{ 'INTEGRATORS.DATA' | t }}</h2>
+    <dl class="data">
+      <dt>{{ 'INTEGRATORS.FORM.NAME' | t }}</dt>
+      <dd>{{ item.name }}</dd>
+      <dt>{{ 'INTEGRATORS.FORM.LEGAL_NAME' | t }}</dt>
+      <dd>{{ item.legalName }}</dd>
+      <dt>{{ 'INTEGRATORS.FORM.SECURITY_CONTACT' | t }}</dt>
+      <dd>{{ item.securityContact }}</dd>
+      <dt>{{ 'INTEGRATORS.DETAIL.TERMS' | t }}</dt>
+      <dd>
+        {{ 'INTEGRATORS.DETAIL.TERMS_VALUE' | t: { version: item.termsVersion, date: when(item.termsAcceptedAt) } }}
+      </dd>
+      <dt>{{ 'INTEGRATORS.FORM.PERMISSIONS' | t }}</dt>
+      <dd>
+        <ul class="plain">
+          @for (permission of permissions(); track permission) {
+            <li>{{ permission }}</li>
+          }
+        </ul>
+      </dd>
+      <dt>{{ 'INTEGRATORS.DETAIL.ADDRESSES' | t }}</dt>
+      <dd>
+        @if (item.ipAllowlist; as addresses) {
+          <ul class="plain code">
+            @for (address of addresses; track address) {
+              <li>{{ address }}</li>
+            }
+          </ul>
+        } @else {
+          {{ 'INTEGRATORS.DETAIL.NO_ADDRESSES' | t }}
+        }
+      </dd>
+      <dt>{{ 'INTEGRATORS.DETAIL.LIMITS' | t }}</dt>
+      <dd>
+        @if (item.limits; as limits) {
+          {{ 'INTEGRATORS.DETAIL.LIMITS_VALUE' | t: { minute: limits.perMinute, day: limits.perDay } }}
+        } @else {
+          {{ 'INTEGRATORS.DETAIL.DEFAULT_LIMITS' | t }}
+        }
+      </dd>
+      <dt>{{ 'INTEGRATORS.COLUMN.STATUS' | t }}</dt>
+      <dd><fc-integrator-status-badge [status]="item.status" /></dd>
+      <dt>{{ 'INTEGRATORS.DETAIL.CREATED' | t }}</dt>
+      <dd>{{ when(item.createdAt) }}</dd>
+      <dt>{{ 'INTEGRATORS.DETAIL.UPDATED' | t }}</dt>
+      <dd>{{ when(item.updatedAt) }}</dd>
+      @if (item.statusChangedAt; as changed) {
+        <dt>{{ 'INTEGRATORS.DETAIL.STATUS_CHANGED' | t }}</dt>
+        <dd>{{ when(changed) }}</dd>
+      }
+    </dl>
+  </section>
+
+  <section aria-labelledby="integrator-keys">
+    <div class="head">
+      <h2 id="integrator-keys">{{ 'INTEGRATORS.KEYS.TITLE' | t }}</h2>
+      @if (editable()) {
+        <button fc-button [disabled]="keysFull()" (click)="openAddKey()">
+          {{ 'INTEGRATORS.KEY.ADD' | t }}
+        </button>
+      }
+    </div>
+    <p class="hint">{{ 'INTEGRATORS.KEYS.HINT' | t }}</p>
+    @if (keysFull() && editable()) {
+      <p class="hint" role="status">{{ 'INTEGRATORS.KEYS.FULL' | t }}</p>
+    }
+    <fc-data-table
+      [caption]="'INTEGRATORS.KEYS.TITLE' | t"
+      [columns]="keyColumns()"
+      [rows]="rows()"
+      [rowKey]="keyRowKey"
+      [emptyTitle]="'INTEGRATORS.KEYS.EMPTY' | t"
+      [emptyMessage]="'INTEGRATORS.KEYS.EMPTY_MESSAGE' | t"
+    >
+      <ng-template fcCell="state" let-row>
+        <fc-status-badge [tone]="tone(row.state)">{{
+          'INTEGRATORS.KEYS.' + row.state.toUpperCase() | t
+        }}</fc-status-badge>
+      </ng-template>
+      @if (editable()) {
+        <ng-template fcRowActions let-row>
+          @if (row.state === 'active') {
+            <fc-actions-menu
+              [text]="'INTEGRATORS.KEYS.ACTIONS' | t"
+              [label]="'INTEGRATORS.KEYS.ACTIONS_LABEL' | t: { kid: row.key.kid }"
+            >
+              <button
+                fc-button
+                variant="ghost"
+                [attr.aria-label]="'INTEGRATORS.KEYS.REVOKE_LABEL' | t: { kid: row.key.kid }"
+                (click)="askRevokeKey(row)"
+              >
+                {{ 'INTEGRATORS.KEYS.REVOKE' | t }}
+              </button>
+            </fc-actions-menu>
+          }
+        </ng-template>
+      }
+    </fc-data-table>
+  </section>
+} @else if (loading()) {
+  <p role="status">{{ 'COMMON.LOADING' | t }}</p>
+}
+
+<fc-dialog
+  [heading]="'INTEGRATORS.FORM.EDIT_TITLE' | t"
+  [wide]="true"
+  [locked]="saving()"
+  [open]="editing()"
+  (openChange)="editing.set($event)"
+>
+  @if (editing()) {
+    <fc-integrator-form
+      [item]="integrator()"
+      [error]="saveError()"
+      [busy]="saving()"
+      (save)="onEdit($event)"
+      (cancelled)="editing.set(false)"
+    />
+  }
+</fc-dialog>
+
+<fc-dialog
+  [heading]="'INTEGRATORS.KEY.ADD_TITLE' | t"
+  [wide]="true"
+  [locked]="saving()"
+  [open]="addingKey()"
+  (openChange)="addingKey.set($event)"
+>
+  @if (addingKey()) {
+    <fc-integrator-key-form
+      [error]="saveError()"
+      [busy]="saving()"
+      (save)="onAddKey($event)"
+      (cancelled)="addingKey.set(false)"
+    />
+  }
+</fc-dialog>
+
+<fc-confirm-dialog
+  [heading]="'INTEGRATORS.KEYS.REVOKE_TITLE' | t"
+  [message]="'INTEGRATORS.KEYS.REVOKE_MESSAGE' | t: { kid: revokingKey()?.kid ?? '' }"
+  [confirmLabel]="'INTEGRATORS.KEYS.REVOKE' | t"
+  [danger]="true"
+  [busy]="revokeKeyBusy()"
+  [open]="revokeKeyOpen()"
+  (openChange)="revokeKeyOpen.set($event)"
+  (confirmed)="confirmRevokeKey()"
+/>
+
+<fc-password-dialog
+  [heading]="'INTEGRATORS.TRANSITION.' + transition().toUpperCase() + '.TITLE' | t"
+  [message]="
+    'INTEGRATORS.TRANSITION.' + transition().toUpperCase() + '.MESSAGE' | t: { name: integrator()?.name ?? '' }
+  "
+  [confirmLabel]="'INTEGRATORS.TRANSITION.' + transition().toUpperCase() + '.ACTION' | t"
+  [danger]="transition() === 'revoke'"
+  [busy]="transitionBusy()"
+  [error]="transitionError()"
+  [failure]="transitionFailure()"
+  [open]="transitionOpen()"
+  (openChange)="transitionOpen.set($event)"
+  (confirmed)="confirmTransition($event)"
+/>

@@ -127,9 +127,16 @@ describe('the document of a bill and the bill read back', () => {
   const companyId = new ObjectId();
   const storeKeyId = new ObjectId();
 
+  it('keeps the timestampId of the bill as its id for the QR codes only when it has the canonical shape', () => {
+    const billIdOf = (timestampId: unknown) => (buildTableStateDocument({ checkout: { timestampId }, companyId, placeId, tableId: 't1', savedAt: 9, storeKeyId })['floodCloud'] as { billId: unknown }).billId;
+    assert.equal(billIdOf('1700000000000-ab_C'), '1700000000000-ab_C');
+    assert.equal(billIdOf('x'.repeat(64)), 'x'.repeat(64));
+    assert.deepEqual([billIdOf('x'.repeat(65)), billIdOf(''), billIdOf('a b'), billIdOf(5), billIdOf(undefined), billIdOf(null)], [null, null, null, null, null, null]);
+  });
+
   it('builds the document in the shape of the legacy, with the ids of the key and the container of this backend', () => {
     const document = buildTableStateDocument({ checkout: { finalTotalCheckout: 1 }, companyId, placeId, tableId: 't1', savedAt: 9, storeKeyId });
-    assert.deepEqual(document, { finalTotalCheckout: 1, companyId, placeId, floodCloud: { v: 1, key: `${placeId.toHexString()}|t1`, savedAt: 9, storeKeyId } });
+    assert.deepEqual(document, { finalTotalCheckout: 1, companyId, placeId, floodCloud: { v: 1, key: `${placeId.toHexString()}|t1`, savedAt: 9, storeKeyId, billId: null } });
     assert.equal(tableStateKey(placeId, 't1'), `${placeId.toHexString()}|t1`);
     assert.ok(Object.keys(document).every((name) => ROOMS_OWNED_FIELDS.includes(name)));
     assert.ok(CHECKOUT_KEYS.every((name) => ROOMS_OWNED_FIELDS.includes(name)), 'what is kept is what is owned');
@@ -284,9 +291,15 @@ describe('the repository of the state of the tables', () => {
   it('refuses to write a field this backend does not own', async () => {
     const principal = principalOf('SA', {});
     const access = (await accessFor(principal, principal.groupId!))!;
-    const repository = createStoreTableStatesRepository({ group: () => ({ collection: () => ({ replaceOne: async () => ({}) }) }) } as never);
+    const updates: unknown[][] = [];
+    const repository = createStoreTableStatesRepository({ group: () => ({ collection: () => ({ updateOne: async (...args: unknown[]) => (updates.push(args), {}) }) }) } as never);
     await assert.rejects(repository.replace(principal, access, new ObjectId(), 'k', { device: {}, floodCloud: {} }), /does not own the field device/);
     await repository.replace(principal, access, new ObjectId(), 'k', { floodCloud: {}, placeId: new ObjectId() });
+    // A value that is `undefined` is left out of the replacement, never written as `null`.
+    await repository.replace(principal, access, new ObjectId(), 'k', { refund: undefined, userId: null, floodCloud: { billId: undefined, key: 'k' } });
+    const stage = (updates[1]![1] as { $replaceWith: Record<string, Record<string, unknown>> }[])[0]!.$replaceWith;
+    assert.deepEqual(Object.keys(stage).sort(), ['_id', 'floodCloud', 'userId']);
+    assert.deepEqual(Object.keys(stage['floodCloud']!).sort(), ['key', 'rev']);
   });
 });
 

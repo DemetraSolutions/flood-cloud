@@ -9,6 +9,7 @@ import type { GroupAccess } from '../../shared/security/scope/group-access.ts';
 import type { ScopeHolder } from '../../shared/security/scope/principal.ts';
 import { isRecord, flagOf } from '../groups/catalogs/kit.ts';
 import { pricesOf } from '../products/products.pricing.ts';
+import { lotsOf, trackingOf } from '../products/products.tracking.ts';
 import { COUNTERPART_PROJECTION } from '../sales/sales.invoice.repository.ts';
 import { objectIdOrNull } from '../sales/sales.document.ts';
 import { MAX_DOCUMENT_LINES } from './documents.limits.ts';
@@ -80,6 +81,8 @@ const PRODUCT_PROJECTION: Readonly<Record<string, 1>> = Object.freeze({
   measureConversionRatio: 1,
   measureLoad: 1,
   prices: 1,
+  tracking: 1,
+  lots: 1,
 });
 
 /** A product of the database as the calculation reads it: every field tolerantly, a component with no id left out. */
@@ -102,6 +105,7 @@ export function calcProductOf(document: Document): CalcProduct {
     conversionRatio: document['measureConversionRatio'],
     loadUnit: document['measureLoad'],
     prices: pricesOf(document['prices']),
+    ...(trackingOf(document) === 'none' ? {} : { tracking: trackingOf(document), lots: lotsOf(document['lots']) }),
   };
 }
 

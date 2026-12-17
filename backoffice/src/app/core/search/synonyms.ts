@@ -42,6 +42,7 @@ export const SYNONYM_GROUPS: readonly (readonly string[])[] = [
   ['email', 'e-mail', 'posta elettronica', 'mail'],
   ['template', 'modello'],
   ['tabacchi', 'sigarette', 'monopoli'],
+  ['matricola', 'seriale', 'numero di serie'],
   ['registro attività', 'log', 'cronologia', 'storico'],
   ['sicurezza', 'password', 'accesso'],
   ['profilo', 'mio account', 'dati personali'],

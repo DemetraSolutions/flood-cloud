@@ -1,0 +1,14 @@
+@if (pending()) {
+  <section class="alert" role="status" aria-labelledby="home-integrator-alert-title">
+    <fc-icon name="alert" />
+    <div>
+      <h2 id="home-integrator-alert-title">{{ 'HOME.INTEGRATOR_ALERT.TITLE' | t }}</h2>
+      <p>{{ 'HOME.INTEGRATOR_ALERT.MESSAGE' | t }}</p>
+      <p>
+        <a [routerLink]="link()" [queryParams]="{ pendingAcknowledgement: 'true' }">{{
+          'HOME.INTEGRATOR_ALERT.LINK' | t
+        }}</a>
+      </p>
+    </div>
+  </section>
+}

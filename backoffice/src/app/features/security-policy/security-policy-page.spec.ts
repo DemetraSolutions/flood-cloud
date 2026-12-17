@@ -78,9 +78,10 @@ describe('SecurityPolicyPage: tabs', () => {
       'SECURITY_POLICY.SECTION.NON_BROWSER',
       'SECURITY_POLICY.SECTION.LIMITS',
       'SECURITY_POLICY.SECTION.MCP',
+      'SECURITY_POLICY.SECTION.PARTNER',
     ]);
     expect(selected(root)).toBe('policy-tab-non-browser');
-    for (const id of ['non-browser', 'limits', 'mcp']) {
+    for (const id of ['non-browser', 'limits', 'mcp', 'partner']) {
       expect(panel(root, id).getAttribute('role')).toBe('tabpanel');
       expect(panel(root, id).getAttribute('aria-labelledby')).toBe(`policy-tab-${id}`);
       expect(panel(root, id).hidden).toBe(id !== 'non-browser');
@@ -121,6 +122,7 @@ describe('SecurityPolicyPage: reading', () => {
         nonBrowserRequests: 'default',
         sustainedLimits: 'database',
         mcpTokens: 'database',
+        partnerApi: 'default',
       },
     });
     const legends = [...root.querySelectorAll('fieldset > legend')].map((l) => l.textContent);
@@ -128,7 +130,9 @@ describe('SecurityPolicyPage: reading', () => {
       'SECURITY_POLICY.NON_BROWSER.TITLE',
       'SECURITY_POLICY.LIMITS.TITLE',
       'SECURITY_POLICY.MCP.TITLE',
+      'SECURITY_POLICY.PARTNER.TITLE',
     ]);
+    expect(radio('partnerApi', 'enabled').checked).toBe(true);
     expect(radio('mcpTokens', 'disabled').checked).toBe(true);
     expect(root.querySelector('#policy-panel-mcp fieldset')?.getAttribute('aria-describedby')).toBe(
       'mcp-help',
@@ -140,6 +144,7 @@ describe('SecurityPolicyPage: reading', () => {
       'SECURITY_POLICY.SOURCE.DEFAULT',
       'SECURITY_POLICY.SOURCE.DATABASE',
       'SECURITY_POLICY.SOURCE.DATABASE',
+      'SECURITY_POLICY.SOURCE.DEFAULT',
     ]);
     expect([...root.querySelectorAll('.thresholds dd')].map((d) => d.textContent)).toEqual([
       expect.stringMatching(/300/),
@@ -176,7 +181,12 @@ describe('SecurityPolicyPage: forced by the server', () => {
     const { root, load } = await render();
     await load({
       ...POLICY,
-      sources: { nonBrowserRequests: 'default', sustainedLimits: 'forced', mcpTokens: 'default' },
+      sources: {
+        nonBrowserRequests: 'default',
+        sustainedLimits: 'forced',
+        mcpTokens: 'default',
+        partnerApi: 'default',
+      },
     });
     expect(root.querySelector('.forced')?.textContent).toContain('SECURITY_POLICY.FORCED_NOTICE');
     expect(root.querySelectorAll('.source')[1].textContent).toContain('SOURCE.FORCED');
@@ -187,7 +197,12 @@ describe('SecurityPolicyPage: forced by the server', () => {
     const forced = await render();
     await forced.load({
       ...POLICY,
-      sources: { nonBrowserRequests: 'forced', sustainedLimits: 'database', mcpTokens: 'default' },
+      sources: {
+        nonBrowserRequests: 'forced',
+        sustainedLimits: 'database',
+        mcpTokens: 'default',
+        partnerApi: 'default',
+      },
     });
     expect(forced.root.querySelector('.forced')).not.toBeNull();
     document.body.replaceChildren();
@@ -261,6 +276,7 @@ describe('SecurityPolicyPage: saving', () => {
             nonBrowserRequests: 'database',
             sustainedLimits: 'database',
             mcpTokens: 'default',
+            partnerApi: 'default',
           },
         },
       },
@@ -311,6 +327,39 @@ describe('SecurityPolicyPage: saving', () => {
     expect(root.querySelectorAll('.source')[2].textContent).toContain('SOURCE.DATABASE');
     await choose('mcpTokens', 'disabled');
     expect(root.querySelector<HTMLButtonElement>('button[type=submit]')!.disabled).toBe(false);
+  });
+
+  it('asks for confirmation before switching the integrators API off, and not to switch it on', async () => {
+    const { load, save, choose, view, dialog, radio, root } = await render();
+    await load();
+    await choose('partnerApi', 'disabled');
+    await save();
+    expect(dialog()?.textContent).toContain('SECURITY_POLICY.CONFIRM.PARTNER');
+    expect(dialog()?.textContent).not.toContain('SECURITY_POLICY.CONFIRM.LIMITS');
+    (dialog()!.querySelectorAll('footer button')[1] as HTMLButtonElement).click();
+    await view();
+    const put = backend().expectOne({ method: 'PUT', url: URL_ });
+    expect(put.request.body).toEqual({ partnerApi: 'disabled' });
+    put.flush(
+      {
+        data: {
+          ...POLICY,
+          partnerApi: 'disabled',
+          sources: { ...POLICY.sources, partnerApi: 'database' },
+        },
+      },
+      { headers: { ETag: '"v2"' } },
+    );
+    await view();
+    expect(radio('partnerApi', 'disabled').checked).toBe(true);
+    expect(root.querySelectorAll('.source')[3].textContent).toContain('SOURCE.DATABASE');
+    await choose('partnerApi', 'enabled');
+    await save();
+    expect(dialog()).toBeNull();
+    const back = backend().expectOne({ method: 'PUT', url: URL_ });
+    expect(back.request.body).toEqual({ partnerApi: 'enabled' });
+    back.flush({ data: POLICY }, { headers: { ETag: '"v3"' } });
+    await view();
   });
 
   async function failSave(

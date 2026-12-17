@@ -1,0 +1,6 @@
+/* A serial number can be long and has no spaces: it wraps anywhere instead of widening the table. */
+.serial-number {
+  font-family: var(--font-mono);
+  font-weight: var(--font-weight-regular, 400);
+  overflow-wrap: anywhere;
+}

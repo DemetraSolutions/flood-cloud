@@ -26,6 +26,7 @@ import {
   typeOf,
 } from './products.mapper.ts';
 import { instantOf, pricesOf } from './products.pricing.ts';
+import { lotsOf, trackingOf } from './products.tracking.ts';
 
 /** The keys of `medias.images` this backend writes. */
 export const MEDIA_WRITE_KEYS = Object.freeze(['main', 'gallery', 'internalFileName', 'externalUrl'] as const);
@@ -174,7 +175,7 @@ function emptiedStock(raw: unknown): Document {
 }
 
 /**
- * The document of a duplicate of a product: everything the product has, with the name of every language marked as a copy, no code, no PLU and no barcode, no quantity in stock and no cost, a new id and new dates,
+ * The document of a duplicate of a product: everything the product has, with the name of every language marked as a copy, no code, no PLU and no barcode (the barcodes of the lots included), no lot and no serial number (the kind of tracking stays), no quantity in stock and no cost, a new id and new dates,
  * out of the trash. It is built from the owned fields only (the unknown keys of the POS and of the integrations are not copied).
  *
  * @param stored The stored product, read with every owned field.
@@ -182,7 +183,8 @@ function emptiedStock(raw: unknown): Document {
  * @param now Date of the copy.
  */
 export function duplicateProduct(stored: Document, id: ObjectId, now: Date): Document {
-  const { trashDate: _trashDate, ...rest } = stored;
+  // The lots and the serial numbers are the ones of the stock of the source: a copy keeps the kind of tracking and starts with none (its quantities are emptied below).
+  const { trashDate: _trashDate, lots: _lots, serials: _serials, ...rest } = stored;
   return {
     ...rest,
     _id: id,
@@ -251,6 +253,8 @@ export function productLoggable(principal: CatalogCaller, document: Document): R
     excludedModifiers: references(idsOf(document['variantsExcluded'])),
     modifierCategories: references(idsOf(document['variantsCategories'])),
     barcodes: bounded(barcodesOf(document['barcode'], { warehouse: true }).map((barcode) => barcode.value)),
+    tracking: trackingOf(document),
+    lots: lotsOf(document['lots']).length,
     prices: bounded(pricesOf(document['prices']).map(({ tax: _tax, ...price }) => price)),
     places: bounded(shownProductPlaces(principal, document['placesAvailability'])),
     printStations: bounded(stations('printStations')),

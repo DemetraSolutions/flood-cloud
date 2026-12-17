@@ -70,6 +70,10 @@ export interface MovementLine {
    * stored quantity as it is for a record of the legacy, whose quantity is the one entered) times `discountedPrice`. Never negative: an unload has the amount of the goods it moves. `null` when the quantity or the discounted price is not a finite number.
    */
   readonly amount: number | null;
+  /** The lot the record moved, as it was when the record was written (only for a record of a product tracked by lot that moved a lot). */
+  readonly lot?: { readonly id: string | null; readonly code: string | null; readonly expiry: string | null };
+  /** The serial numbers the record moved (only for a record of a product tracked by serial number). */
+  readonly serials?: readonly string[];
 }
 
 /** One movement with its lines. */
@@ -209,6 +213,8 @@ export function totalAmountOf(lines: readonly MovementLine[]): number {
 /** A record of a movement, with the product reduced to the snapshot a movement keeps (never the whole product a movement of the legacy carries). */
 function lineOf(record: Document): MovementLine {
   const product = objectOf(record['product']);
+  const lot = objectOf(record['lot']);
+  const serials = Array.isArray(record['serials']) ? (record['serials'] as unknown[]).filter((serial): serial is string => typeof serial === 'string') : [];
   return {
     product: { id: idOf(product?.['_id']), code: textOf(product?.['code']), name: nameOf(product?.['name']), type: textOf(product?.['type']), measureLoad: textOf(product?.['measureLoad']) },
     barcode: textOf(record['barcode']),
@@ -224,6 +230,8 @@ function lineOf(record: Document): MovementLine {
     discountedPrice: numberOf(record['discountedPrice']),
     value: numberOf(record['value']),
     amount: amountOf(record),
+    ...(lot === null ? {} : { lot: { id: idOf(lot['id']), code: textOf(lot['code']), expiry: dateOf(lot['expiry']) } }),
+    ...(serials.length === 0 ? {} : { serials }),
   };
 }
 

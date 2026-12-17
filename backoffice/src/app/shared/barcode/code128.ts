@@ -32,6 +32,15 @@ export const SWITCH: Readonly<Record<CodeSet, number>> = { A: 101, B: 100, C: 99
 /** Value of the stop character. */
 export const STOP = 106;
 
+/** Value of the FNC1 character (the same in the three sets). */
+export const FNC1_VALUE = 102;
+
+/**
+ * The token that stands for FNC1 in the list of characters `code128Tokens` takes (a character
+ * code is never negative).
+ */
+export const FNC1 = -1;
+
 /** Modulus of the checksum. */
 const CHECKSUM_MODULUS = 103;
 
@@ -48,6 +57,9 @@ function isDigit(code: number | undefined): boolean {
  * (`0x20..0x7F`).
  */
 function singleValue(code: number, set: 'A' | 'B'): number | null {
+  if (code === FNC1) {
+    return FNC1_VALUE;
+  }
   if (set === 'A') {
     if (code <= 0x1f) {
       return code + 64;
@@ -79,7 +91,20 @@ interface Step {
  * code128Values('123456') // [105, 12, 34, 56, 44, 106]
  */
 export function code128Values(text: string): readonly number[] | null {
-  const codes = Array.from(text, (character) => character.codePointAt(0) as number);
+  return code128Tokens(Array.from(text, (character) => character.codePointAt(0) as number));
+}
+
+/**
+ * Like {@link code128Values} for a list of character codes in which {@link FNC1} may appear (GS1-128
+ * puts it first and after each variable-length element). FNC1 costs one character in any set and
+ * does not change the set, but it splits a run of digits: the pair that would cross it is not made.
+ *
+ * @param codes ASCII character codes and {@link FNC1} tokens.
+ * @returns The values in order, or `null` when the list is empty or has a code beyond ASCII.
+ * @example
+ * code128Tokens([FNC1, 0x30, 0x31]) // [105, 102, 1, 3, 106]
+ */
+export function code128Tokens(codes: readonly number[]): readonly number[] | null {
   if (codes.length === 0 || codes.some((code) => code > 0x7f)) {
     return null;
   }
@@ -120,6 +145,9 @@ export function code128Values(text: string): readonly number[] | null {
       if (value !== null) {
         relax(index, set, index + 1, set, value);
       }
+    }
+    if (code === FNC1) {
+      relax(index, 'C', index + 1, 'C', FNC1_VALUE);
     }
     if (isDigit(code) && isDigit(codes[index + 1])) {
       relax(index, 'C', index + 2, 'C', (code - 0x30) * 10 + (codes[index + 1] - 0x30));

@@ -14,6 +14,7 @@ import { createCategoryBody, patchCategoryBody } from '../product-categories/cat
 import { stationsOf } from '../product-categories/categories.mapper.ts';
 import type { CatalogCaller } from '../product-catalog/caller.ts';
 import { productPlacesOf } from '../products/products.availability.ts';
+import { plainBarcodeRows } from '../products/products.barcodes.ts';
 import { MODIFIER_CODES, idsOf } from '../products/products.mapper.ts';
 import type { PriceInput } from '../products/products.pricing.ts';
 import { pricesOf } from '../products/products.pricing.ts';
@@ -389,7 +390,8 @@ function barcodeList(rv: RowReader, stored: Document | null, warehouse: boolean)
   if (value === undefined) {
     return undefined;
   }
-  const current = (Array.isArray(stored?.['barcode']) ? (stored['barcode'] as unknown[]) : []).flatMap((item) => (typeof item === 'object' && item !== null && typeof (item as Document)['value'] === 'string' ? [item as Document] : []));
+  // The barcodes of the lots (D-42) are not in the sheet and stay as they are: the product plan keeps them.
+  const current = plainBarcodeRows(stored?.['barcode']).flatMap((item) => (typeof item === 'object' && item !== null && typeof (item as Document)['value'] === 'string' ? [item as Document] : []));
   if ((current[0]?.['value'] ?? '') === value) {
     return undefined;
   }

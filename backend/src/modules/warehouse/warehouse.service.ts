@@ -27,6 +27,8 @@ import { costsOf } from './warehouse.costs.ts';
 import { movementsFilter, movementsPerimeter } from './warehouse.filters.ts';
 import type { WarehouseIndexGuard } from './warehouse.indexes.ts';
 import { recordDetailsOf, stockLinesOf } from './warehouse.lines.ts';
+import { refusing, trackedProblems } from './warehouse.tracking.ts';
+import { SOFT_ANOMALIES } from '../stock/stock.resolve.ts';
 import { movementDetail, movementRow } from './warehouse.mapper.ts';
 import type { MovementDetail, MovementRow } from './warehouse.mapper.ts';
 import { createWarehouseOperations, movementTypesOf } from './warehouse.operations.ts';
@@ -268,7 +270,7 @@ export function createWarehouseService(deps: WarehouseDeps): WarehouseService {
   };
 
   /** The products of the lines, judged: each exists, is not in the trash, is kept in stock or made of components, and the barcode (if any) is one of its own. */
-  const assertLines = async (principal: WarehouseCaller, access: GroupAccess, body: ManualMovementBody): Promise<void> => {
+  const assertLines = async (principal: WarehouseCaller, access: GroupAccess, body: ManualMovementBody, tracking: boolean): Promise<void> => {
     const products = new Map((await repository.findProducts(principal, access, body.lines.map((line) => line.productId))).map((product) => [product.id.toHexString(), product]));
     const problems: ErrorDetail[] = body.lines.flatMap((line, index) => {
       const product = products.get(line.productId.toHexString());
@@ -280,6 +282,8 @@ export function createWarehouseService(deps: WarehouseDeps): WarehouseService {
         ...(line.barcode !== undefined && !product.barcodes.includes(line.barcode) ? [{ field: `lines.${String(index)}.barcode`, issue: 'incorrect' }] : []),
       ];
     });
+    // The lots and serial numbers of the lines come after the products are known to exist: a tracked product needs them, any other must not have them.
+    problems.push(...trackedProblems(body.lines.map((line, index) => ({ productId: line.productId, prefix: `lines.${String(index)}.`, side: body.type === 'L' ? 'load' : 'unload', quantity: line.quantity, lots: line.lots, newLot: line.newLot, serials: line.serials })), products, tracking));
     if (problems.length > 0) {
       throw invalid(problems);
     }
@@ -321,7 +325,7 @@ export function createWarehouseService(deps: WarehouseDeps): WarehouseService {
       const setup = await stock.setup(principal, access);
       const companyId = await storageOf(principal, access, body, '');
       await counterpartOf(principal, access, body, setup.rules);
-      await assertLines(principal, access, body);
+      await assertLines(principal, access, body, setup.stockTracking === true);
       const lines = stockLinesOf(body.lines);
       const target: StockTarget = {
         companyId,
@@ -340,9 +344,9 @@ export function createWarehouseService(deps: WarehouseDeps): WarehouseService {
       const origin = { kind: 'manual' as const, id: newId() };
       const movementId = await inGroupTransaction(principal, access, databases, async (session) => {
         const dbs = sessionDatabases(databases, session, access.groupId);
-        const outcome = await deps.stockOver(dbs).reconcileOrigin(principal, access, origin, target, stockActorOf(principal));
-        // A movement is never written in part: a product or a component the stock could not move, or a feature turned off in the meantime, undoes it all.
-        if (outcome.movementIds.length === 0 || outcome.anomalies.some((anomaly) => anomaly.code !== 'invalidRatio')) {
+        const outcome = await refusing(() => deps.stockOver(dbs).reconcileOrigin(principal, access, origin, target, stockActorOf(principal)), (productId) => `lines.${String(body.lines.findIndex((line) => line.productId.toHexString() === productId))}.`);
+        // A movement is never written in part: a product or a component the stock could not move, or a feature turned off in the meantime, undoes it all. The soft anomalies (the data was gone around and the goods moved) do not.
+        if (outcome.movementIds.length === 0 || outcome.anomalies.some((anomaly) => !SOFT_ANOMALIES.includes(anomaly.code))) {
           throw invalid([{ field: 'lines', issue: 'incorrect' }]);
         }
         const movement = outcome.movementIds[0]!;
@@ -421,7 +425,7 @@ export function createWarehouseService(deps: WarehouseDeps): WarehouseService {
           floodCloud: { v: FLOOD_CLOUD_VERSION, ...(operation === null ? { cancels: id } : { operation }) },
         });
         // A reversal is never written in part: a product that is gone from the catalog leaves the movements as they are.
-        if (outcome.movementIds.length !== originals.length || outcome.anomalies.length > 0) {
+        if (outcome.movementIds.length !== originals.length || outcome.anomalies.some((anomaly) => anomaly.code !== 'lotMissing')) {
           throw conflict('reversal', 'impossible');
         }
         const reversals = pairReversals(originals, await writer.findOperation(principal, access, originId, null), outcome.movementIds);

@@ -48,6 +48,7 @@ import { ConfirmDialog } from '../../shared/ui/confirm-dialog/confirm-dialog';
 import { ErrorState } from '../../shared/ui/error-state/error-state';
 import { FormError } from '../../shared/ui/form-error/form-error';
 import { PageHeader } from '../../shared/ui/page-header/page-header';
+import { QuickHelpButton } from '../../shared/ui/quick-help/quick-help';
 import { Select, SelectOption } from '../../shared/ui/select/select';
 import { TabItem, TabList } from '../../shared/ui/tab-list/tab-list';
 import { ToastService } from '../../shared/ui/toast/toast.service';
@@ -83,6 +84,8 @@ import { ProductBarcodes } from './product-barcodes';
 import { ProductComponents } from './product-components';
 import { ProductBlock, productReferenceGroups } from './product-errors';
 import { ProductGeneral } from './product-general';
+import { ProductLots } from './product-lots';
+import { ProductSerials } from './product-serials';
 import { ProductMargin } from './product-margin';
 import { ProductMedia } from './product-media';
 import { ProductMenu } from './product-menu';
@@ -127,7 +130,9 @@ import {
   PRODUCT_LIMITS,
   PRODUCT_SECTIONS,
   PRODUCT_TAB_RULES,
+  PRODUCT_TRACKINGS,
   ProductSection,
+  ProductTracking,
   ProductType,
 } from './product.types';
 import { groupLookup } from '../../core/reference/group-lookup';
@@ -187,6 +192,8 @@ export function sectionOf(field: string): ProductSection {
       return 'stations';
     case 'stock':
       return 'stock';
+    case 'tracking':
+      return 'tracking';
     case 'attributeIds':
       return 'attributes';
     case 'components':
@@ -273,15 +280,18 @@ function viewKey(userId: string | undefined): string {
     ProductBarcodes,
     ProductComponents,
     ProductGeneral,
+    ProductLots,
     ProductMargin,
     ProductMedia,
     ProductMenu,
     ProductPriceRules,
     ProductReferenceBlock,
+    ProductSerials,
     ProductShipping,
     ProductStock,
     ProductSuppliers,
     ProductVariants,
+    QuickHelpButton,
     RecordGroup,
     RouterLink,
     Select,
@@ -713,6 +723,11 @@ export class ProductPage {
       variants: features[PRODUCT_TAB_RULES.variants.feature] && !modifier,
       stations: features[PRODUCT_TAB_RULES.stations.feature] && !modifier && !service,
       stock: !quick && features[PRODUCT_TAB_RULES.stock.feature] && !service,
+      tracking:
+        !quick &&
+        features[PRODUCT_TAB_RULES.tracking.feature] &&
+        features[PRODUCT_TAB_RULES.stock.feature] &&
+        !service,
       attributes: !quick,
       composition: !quick,
       media: !quick && features[PRODUCT_TAB_RULES.media.feature],
@@ -759,6 +774,7 @@ export class ProductPage {
         shown(c.modifierCategoryIds),
       stations: shown(l.stations),
       stock: shown(l.stock),
+      tracking: shown(c.tracking),
       attributes: shown(c.attributeIds),
       composition:
         shown(c.components) + shown(c.menu) + shown(c.modifierChoices) + shown(c.modularPriceRule),
@@ -782,6 +798,37 @@ export class ProductPage {
     }));
   });
   /** The tab to show: the chosen one, or the first one when the view or the type hides it. */
+  protected readonly trackingOptions = computed<SelectOption[]>(() =>
+    PRODUCT_TRACKINGS.map((tracking) => ({
+      value: tracking,
+      label: this.i18n.t(`PRODUCTS.TRACKING.${tracking.toUpperCase()}`),
+    })),
+  );
+  /** How the saved product is tracked: what the lots and the serial numbers of the tab belong to. */
+  protected readonly savedTracking = computed<ProductTracking>(() => this.item()?.tracking ?? 'none');
+  /** The tracking the form has differs from the saved one: the lots wait for the save. */
+  protected readonly trackingPending = computed(
+    () => !this.isNew() && this.model().core.tracking !== this.savedTracking(),
+  );
+  /** The lots of a saved product tracked by lot. */
+  protected readonly showLots = computed(
+    () =>
+      !this.isNew() &&
+      !this.trackingPending() &&
+      (this.savedTracking() === 'lot' || this.savedTracking() === 'lotExpiry'),
+  );
+  /** The serial numbers in stock of a saved product tracked by serial number (they come with the warehouse). */
+  protected readonly showSerials = computed(
+    () =>
+      !this.isNew() &&
+      !this.trackingPending() &&
+      this.savedTracking() === 'serial' &&
+      this.session.can('warehouse:read'),
+  );
+  /** A product that is not on the warehouse cannot be tracked (the server refuses it). */
+  protected readonly trackingNeedsWarehouse = computed(
+    () => this.model().core.tracking !== 'none' && !this.model().core.availability.warehouse,
+  );
   protected readonly modularOptions = computed<SelectOption[]>(() =>
     MODULAR_PRICE_RULES.map((rule) => ({
       value: rule,
@@ -849,6 +896,12 @@ export class ProductPage {
     this.stale.set(false);
     this.failure.set(null);
     this.loaded.reload();
+  }
+
+  /** A lot was written: the product has a new version, the next save presents it. */
+  protected onLotsVersion(etag: string | null): void {
+    // The lots only show for a product that was read, so there is a saved version.
+    this.saved.update((current) => ({ ...(current as Versioned<Product>), etag }));
   }
 
   protected select(id: string): void {

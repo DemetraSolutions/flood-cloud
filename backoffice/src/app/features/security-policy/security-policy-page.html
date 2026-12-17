@@ -165,6 +165,48 @@
         </p>
       </fieldset>
     </section>
+
+    <section
+      id="policy-panel-partner"
+      role="tabpanel"
+      aria-labelledby="policy-tab-partner"
+      [hidden]="section() !== 'partner'"
+    >
+      <fieldset aria-describedby="partner-help">
+        <legend>{{ 'SECURITY_POLICY.PARTNER.TITLE' | t }}</legend>
+        <div id="partner-help" class="help">
+          <p>{{ 'SECURITY_POLICY.PARTNER.HELP' | t }}</p>
+          <ul>
+            <li>{{ 'SECURITY_POLICY.PARTNER.SCOPE' | t }}</li>
+            <li>{{ 'SECURITY_POLICY.PARTNER.CONFIRMED' | t }}</li>
+            <li>{{ 'SECURITY_POLICY.PARTNER.KEPT' | t }}</li>
+          </ul>
+        </div>
+        <label class="option">
+          <input
+            type="radio"
+            name="partnerApi"
+            value="enabled"
+            [checked]="partner() === 'enabled'"
+            (change)="partner.set('enabled')"
+          />
+          {{ 'SECURITY_POLICY.PARTNER.ENABLED' | t }}
+        </label>
+        <label class="option">
+          <input
+            type="radio"
+            name="partnerApi"
+            value="disabled"
+            [checked]="partner() === 'disabled'"
+            (change)="partner.set('disabled')"
+          />
+          {{ 'SECURITY_POLICY.PARTNER.DISABLED' | t }}
+        </label>
+        <p class="source">
+          {{ sourceKey(current.sources.partnerApi) | t }}
+        </p>
+      </fieldset>
+    </section>
   </form>
   <fc-action-bar [message]="outcome.message()" [messageKind]="outcome.kind()">
     <button

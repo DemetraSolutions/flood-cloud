@@ -1,7 +1,9 @@
 import { Product } from '../products/product.types';
 import {
   formatLabelAmount,
+  gs1LabelWidth,
   LABEL_FORMATS,
+  labelFormatOf,
   labelName,
   labelPrices,
   MAX_COPIES,
@@ -25,10 +27,31 @@ function product(overrides: Partial<Product> = {}): Product {
 
 describe('formats', () => {
   it('has the sizes of the three prints of the legacy backoffice', () => {
-    expect(PRINT_KINDS).toEqual(['product-code', 'product-label', 'user-code']);
+    expect(PRINT_KINDS).toEqual(['product-code', 'product-label', 'user-code', 'lot-code', 'lot-gs1']);
     expect(LABEL_FORMATS['product-code']).toMatchObject({ width: 62, height: 30 });
     expect(LABEL_FORMATS['product-label']).toMatchObject({ width: 124, height: 30 });
     expect(LABEL_FORMATS['user-code']).toMatchObject({ width: 90, height: 36 });
+  });
+
+  it('has the sizes of the two labels of a lot', () => {
+    expect(LABEL_FORMATS['lot-code']).toMatchObject({ width: 62, height: 30 });
+    expect(LABEL_FORMATS['lot-gs1']).toMatchObject({ width: 100, height: 30, moduleWidth: 0.25 });
+  });
+
+  it('keeps the format of a kind, or changes only its width', () => {
+    expect(labelFormatOf('lot-gs1', null)).toBe(LABEL_FORMATS['lot-gs1']);
+    expect(labelFormatOf('lot-gs1', 62)).toEqual({ ...LABEL_FORMATS['lot-gs1'], width: 62 });
+  });
+});
+
+describe('gs1LabelWidth', () => {
+  it('picks the narrowest paper the symbol fits, with 2 mm of margin on each side', () => {
+    // 58 mm of content at 0.25 mm per module: 232 modules fit on 62 mm, 233 do not.
+    expect(gs1LabelWidth(232)).toBe(62);
+    expect(gs1LabelWidth(233)).toBe(100);
+    // 96 mm of content: 384 modules fit on 100 mm, 385 do not.
+    expect(gs1LabelWidth(384)).toBe(100);
+    expect(gs1LabelWidth(385)).toBeNull();
   });
 });
 

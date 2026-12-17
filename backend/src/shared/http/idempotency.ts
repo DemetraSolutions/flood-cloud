@@ -27,7 +27,7 @@ export interface StoredResponse {
 
 /** What identifies a request for idempotency: who sent it, to which route, with which key and body. */
 export interface IdempotencyRequest {
-  /** The user (hexadecimal id), `store:` and the id of the store key, or `apikey:` and the id of the public API key: keys are scoped per caller. */
+  /** The user (hexadecimal id), `store:` and the id of the store key, `integrator:` and the id of the integrator, or `apikey:` and the id of the public API key: keys are scoped per caller. */
   readonly principal: string;
   /** Method and concrete path: keys are scoped per route. */
   readonly route: string;
@@ -151,10 +151,13 @@ export function idempotencyKeyOf(req: Request): string {
   return raw.trim().toLowerCase();
 }
 
-/** The caller the keys are scoped to: the user, `store:` and the id of the store key, or `apikey:` and the id of the public API key. */
+/** The caller the keys are scoped to: the user, `store:` and the id of the store key, `integrator:` and the id of the platform integrator (not of its credential: the keys of one integrator share one namespace), or `apikey:` and the id of the public API key. */
 function idempotencyPrincipalOf(res: Response): string {
   if (res.locals.store !== undefined) {
     return `store:${res.locals.store.keyId.toHexString()}`;
+  }
+  if (res.locals.integrator !== undefined) {
+    return `integrator:${res.locals.integrator.integratorId.toHexString()}`;
   }
   return res.locals.apiKey === undefined ? res.locals.auth!.userId.toHexString() : `apikey:${res.locals.apiKey.keyId.toHexString()}`;
 }

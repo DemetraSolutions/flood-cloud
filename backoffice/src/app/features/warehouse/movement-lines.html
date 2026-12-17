@@ -4,7 +4,7 @@
     <div class="duplicate" role="alert">
       <p>{{ duplicateText() }}</p>
       <div class="actions">
-        @if (!counting()) {
+        @if (!counting() && canMerge()) {
           <button fc-button variant="secondary" type="button" (click)="mergeDuplicate()">{{ 'WAREHOUSE.LINES.MERGE' | t }}</button>
         }
         <button fc-button variant="ghost" type="button" (click)="clearDuplicate()">{{ 'WAREHOUSE.LINES.CLEAR_PRODUCT' | t }}</button>
@@ -41,15 +41,19 @@
         } @else {
           <p class="wide note" role="note">{{ 'WAREHOUSE.LINES.NEEDS_PRODUCTS' | t }}</p>
         }
-        <fc-text-field
-          #quantityField
-          [formField]="quantity"
-          inputmode="decimal"
-          autocomplete="off"
-          [label]="quantityLabel()"
-          [error]="error(quantity)"
-          (blurred)="quantity().markAsTouched()"
-        />
+        @if (typed(line)) {
+          <fc-text-field
+            #quantityField
+            [formField]="quantity"
+            inputmode="decimal"
+            autocomplete="off"
+            [label]="quantityLabel()"
+            [error]="error(quantity)"
+            (blurred)="quantity().markAsTouched()"
+          />
+        } @else {
+          <p class="derived" role="status">{{ 'WAREHOUSE.LOTS.LINE.DERIVED' | t: { quantity: derivedText(line) } }}</p>
+        }
         @if (pricing()) {
           @let price = f.price;
           @let tax = f.tax;
@@ -115,7 +119,21 @@
           />
         }
       </div>
-      @if (groupId() !== '' && line.productId !== '' && search() !== null) {
+      @if (trackingOn() && line.productId !== '') {
+        @let trackedField = f.tracked;
+        <fc-line-tracking
+          [groupId]="groupId()"
+          [productId]="line.productId"
+          [kind]="kind()"
+          [placeId]="placeId()"
+          [storageId]="storageId()"
+          [value]="line.tracked"
+          [showIssue]="showIssue(trackedField)"
+          [serverError]="serverIssue(trackedField)"
+          (valueChange)="tracked.emit({ index: i, value: $event })"
+        />
+      }
+      @if (showInfo() && groupId() !== '' && line.productId !== '' && search() !== null) {
         <fc-product-info [groupId]="groupId()" [productId]="line.productId" [placeId]="placeId()" [storageId]="storageId()" [currency]="currency()" />
       }
       @if (pricing()) {

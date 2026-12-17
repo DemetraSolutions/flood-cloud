@@ -38,3 +38,19 @@ export function renameFields(error: ApiError, rename: (field: string) => string)
     details: error.details.map((detail) => ({ field: rename(detail.field), issue: detail.issue })),
   });
 }
+
+/** Whether a failure is the `412` of a write whose conditions changed in the meantime (repeating the request is enough). */
+export function isGroupPrecondition(error: unknown): boolean {
+  return error instanceof ApiError && error.code === 'PRECONDITION_FAILED';
+}
+
+/** The same error without the details of one issue (the ones that list what a field's refusal is about). */
+export function withoutIssue(error: ApiError, issue: string): ApiError {
+  return new ApiError({
+    status: error.status,
+    code: error.code as ApiError['code'],
+    message: error.message,
+    requestId: error.requestId,
+    details: error.details.filter((detail) => detail.issue !== issue),
+  });
+}

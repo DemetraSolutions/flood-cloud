@@ -91,6 +91,8 @@ Il cluster deve avere:
 
 ### 2.2 NetworkPolicy: requisito bloccante per lo stats-service
 
+Anche il worker delle fatture ha una NetworkPolicy (`einvoicing-worker/k8s/networkpolicy.yaml`: nessun ingresso, uscita solo DNS, 443 e 27017 verso indirizzi pubblici) che, con la stessa stringa MongoDB del backend e la chiave privata delle credenziali nel pod, limita i movimenti laterali: senza applicazione delle NetworkPolicy non protegge nulla, come per lo stats-service.
+
 Lo `stats-service` è protetto da `stats-service/k8s/networkpolicy.yaml` (ingress solo dai pod con etichetta `app.kubernetes.io/name: flood-cloud-backend`, TCP 8080; egress libero). **Se il cluster non applica le NetworkPolicy, la risorsa viene creata ma non protegge nulla**: il servizio sarebbe raggiungibile da qualsiasi pod del cluster (resterebbe la sola difesa del token firmato). Verifica prima del primo deploy:
 
 ```bash
@@ -136,6 +138,8 @@ Le pipeline si autenticano con OIDC. Tutti i workflow usano due **variabili del 
 | `GCP_SERVICE_ACCOUNT` | `gke-github-pipeline-action-flo@flood-software.iam.gserviceaccount.com` (service account esistente, usato dalle pipeline) |
 
 Non servono *secrets* di GitHub: nessun workflow ne usa. Il token OIDC (`id-token: write`) è concesso al solo job `deploy`.
+
+**Environment `production` (job `deploy` del worker delle fatture).** Il job dichiara `environment: production`: va creato in *Settings → Environments* con **revisori obbligatori** e *deployment branches* limitati a `main`, prima di impostare `EINVOICING_WORKER_DEPLOY=true`. Se non esiste, GitHub lo crea al primo run **senza protezioni**. La condizione del provider WIF qui sotto usa `repository`, `ref` ed `event_name`, che restano nel token anche con l'Environment (cambia solo `sub`).
 
 **Da restringere prima del primo deploy** (richiesto da `doc/Technical-Guide.md` §12): la condizione del provider deve ammettere solo il repository, il ref `refs/heads/main` e gli eventi `push` e `workflow_dispatch`, altrimenti un altro branch che modifica il workflow ottiene le credenziali e i segreti:
 
@@ -201,7 +205,7 @@ Atlas → Database Access. Per ogni utente: autenticazione con password (generat
 |---|---|---|---|
 | **Backend** (lettura/scrittura) | `flood-cloud-backend` | oggi quello condiviso con il legacy (`readWriteAnyDatabase`, D-02). Include `createIndex` (il backend crea gli indici delle statistiche) | `MONGODB_URI` (richiesto), `MONGODB_ANALYTICS_URI` (opzionale) → secret `flood-cloud-backend-…` |
 | **Stats** | `flood-cloud-stats-service` | **nessun utente dedicato** (decisione dell'utente del 2026-12-03, aggiorna D-35): usa lo stesso utente e la stessa stringa di `MONGODB_ANALYTICS_URI` del backend, verso il nodo analytics | `MONGODB_STATS_URI` → secret `flood-cloud-stats-service-MONGODB_STATS_URI`, con **lo stesso valore** di `flood-cloud-backend-MONGODB_ANALYTICS_URI` |
-| Worker fatture | `flood-cloud-einvoicing-worker` | **ruolo personalizzato** a privilegi minimi, descritto in `doc/Technical-Guide.md` §13 («Utente MongoDB del worker» e «Ruolo MongoDB della sola fase ombra»), lo crea chi gestisce Atlas | `MONGODB_URI` → secret `flood-cloud-einvoicing-worker-MONGODB_URI` |
+| Worker fatture | nessun utente proprio | **stesso utente del backend** (decisione dell'utente del 2026-12-16): nessun utente Atlas da creare; rischio residuo in `doc/Security-Model.md` §10 | `MONGODB_URI` → la pipeline del worker legge il secret del backend `flood-cloud-backend-MONGODB_URI` |
 
 **Rischio residuo accettato (decisione del 2026-12-03, D-35 aggiornata):** lo stats-service non scrive mai (il codice espone solo `find`, `aggregate`, `countDocuments`, `distinct`), ma il database non glielo impedisce più, perché usa l'utente di lettura/scrittura del backend invece di un utente di sola lettura. Se in futuro si vuole la garanzia a livello di database, basta un utente `read` separato e un nuovo valore del secret.
 
@@ -244,7 +248,7 @@ Vale per backend **e** stats-service con **gli stessi id** nello stesso ordine (
 ### 3.5 Accesso di rete da GKE ad Atlas
 
 - Atlas → Network Access (*IP Access List*): devono essere ammessi gli indirizzi **in uscita** dei pod del cluster `flood-software` (IP esterni dei nodi, oppure l'IP statico di Cloud NAT se i nodi sono privati), oppure va usata una connessione privata (VPC peering o Private Service Connect).
-- Gli `stats-service`, backend e worker escono verso Atlas su internet (la NetworkPolicy non limita l'egress).
+- Gli `stats-service`, backend e worker escono verso Atlas su internet. La NetworkPolicy dello stats-service non limita l'egress; quella del worker (`einvoicing-worker/k8s/networkpolicy.yaml`, decisione dell'utente del 2026-12-16) ammette in uscita solo DNS (53) e TCP 443 e 27017 verso indirizzi **pubblici** (esclusi 10/8, 172.16/12, 192.168/16, 100.64/10 e 169.254/16, cioè rete del cluster, VPC e metadata server). **Se Atlas si raggiunge con VPC peering o Private Service Connect** (indirizzi privati) va aggiunto alla policy del worker un `ipBlock` per quel blocco, altrimenti il worker non si connette.
 - Se il legacy gira già sullo stesso cluster GKE e raggiunge lo stesso Atlas, la lista contiene già gli indirizzi giusti: **verificarlo** invece di assumerlo (sezione 10). Le connessioni usano TLS (obbligatorio in produzione).
 
 ---
@@ -344,7 +348,7 @@ Elenco in `einvoicing-worker.yml`: `REQUIRED_SECRETS: MONGODB_URI`; `OPTIONAL_SE
 
 | Secret (nome esatto) | Obbligatorio | Cos'è | Come crearlo | Chi lo usa |
 |---|---|---|---|---|
-| `flood-cloud-einvoicing-worker-MONGODB_URI` | **sì** | connessione Atlas del cluster comune con l'utente a privilegi minimi del worker (3.2) | console Atlas | worker |
+| `flood-cloud-einvoicing-worker-CREDENTIALS_PRIVATE_KEY` | no | chiave privata X25519 (PEM PKCS#8, creata con `printf '%s'`) che decifra le credenziali Aruba; si crea **solo al passaggio** del worker in `send`, in fase ombra non deve esistere; per tornare in ombra si **elimina** il segreto (disabilitare la versione blocca il deploy). La connessione MongoDB del worker è `flood-cloud-backend-MONGODB_URI` (3.2) | generata dall'ops | worker |
 | `flood-cloud-einvoicing-worker-CREDENTIALS_PRIVATE_KEY` | no; **richiesto solo con `WORKER_HUBS` non vuoto** (modalità `send`) | chiave **privata** X25519 (PEM PKCS#8) che decifra le credenziali dei provider cifrate dal backend con `CREDENTIALS_PUBLIC_KEY` | `openssl genpkey -algorithm X25519 -out private.pem`, poi PEM senza a capo finale come in 4.2; la pubblica va nel ConfigMap del **backend** (`CREDENTIALS_PUBLIC_KEY` e `CREDENTIALS_PUBLIC_KEY_ID`) | worker |
 
 Il worker parte in `WORKER_MODE=shadow`: non invia nulla né legge credenziali. Il passaggio a `send` segue il runbook di `doc/Technical-Guide.md` §13 e **non fa parte di questo rilascio**.
@@ -496,7 +500,7 @@ Sul fatto che la pipeline dello stats-service si ferma ai segreti finché non es
 3. **Secret Manager: segreti dei componenti.**
    - `flood-cloud-stats-service-MONGODB_STATS_URI`: copia di `flood-cloud-backend-MONGODB_ANALYTICS_URI` (comando in 4.3, senza stampare il valore);
    - backend: `MONGODB_URI`, `LEGACY_PASSWORD_PEPPER`, `VERSION_HMAC_KEY` (se non già presenti) e gli opzionali che servono (4.2);
-   - worker: `flood-cloud-einvoicing-worker-MONGODB_URI` se si rilascia il worker (4.5).
+   - worker: nessun segreto per la connessione (usa `flood-cloud-backend-MONGODB_URI`); `flood-cloud-einvoicing-worker-CREDENTIALS_PRIVATE_KEY` solo al passaggio in `send` (4.5).
 4. **Chiavi del token interno** (5.1): genera la coppia; carica la privata come `flood-cloud-backend-STATS_TOKEN_PRIVATE_KEY`; **metti pubblica e `STATS_TOKEN_KEY_ID` in `stats-service/k8s/configmap.yaml`**, commit.
 5. **Deploy dello stats-service.** Merge/push su `main` con le modifiche di `stats-service/` (ConfigMap con la chiave pubblica incluso). Attendi la pipeline `stats-service` fino a `rollout status` riuscito (2 repliche pronte). Se il ConfigMap ha ancora la chiave vuota i pod non partono e il rollout va in timeout dopo 5 minuti.
 6. **Verifica la NetworkPolicy e la raggiungibilità interna** dello stats-service (sezione 8.2) **prima** di accenderlo dal backend.

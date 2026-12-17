@@ -22,7 +22,7 @@ const kinds = (overrides = {}) => read(overrides).anomalies.map((a) => `${a.kind
 
 describe('feature catalog', () => {
   it('describes every feature, projects them and reads only exact true flags', () => {
-    assert.equal(FEATURES.length, 15);
+    assert.equal(FEATURES.length, 16);
     for (const feature of FEATURES) {
       assert.ok(FEATURE_CATALOG[feature].length > 10);
       assert.equal(FEATURE_PROJECTION[`settings.${feature}`], 1);

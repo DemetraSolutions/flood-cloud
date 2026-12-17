@@ -123,6 +123,7 @@ export const PRODUCT_FEATURES = Object.freeze([
   'media',
   'scales',
   'advancedProducts',
+  'stockTracking',
 ] as const);
 
 /** The features of a group a product depends on. */
@@ -161,9 +162,22 @@ export type DeliveryUnit = 'days' | 'months' | 'years';
 /** The delivery units, in the order of the legacy form. */
 export const DELIVERY_UNITS: readonly DeliveryUnit[] = Object.freeze(['days', 'months', 'years']);
 
+/** How a product is tracked in the warehouse (`none` for a product that is not). */
+export type ProductTracking = 'none' | 'lot' | 'lotExpiry' | 'serial';
+
+/** The ways of tracking, in the order the form offers them. */
+export const PRODUCT_TRACKINGS: readonly ProductTracking[] = Object.freeze([
+  'none',
+  'lot',
+  'lotExpiry',
+  'serial',
+]);
+
 /** A barcode of a product. */
 export interface Barcode {
   readonly value: string;
+  /** Set on the barcode of a lot (a product read may carry it; the lot labels skip these rows). */
+  readonly lotId?: string | null;
   readonly loadQuantity?: number | null;
   readonly saleQuantity: number | null;
 }
@@ -315,6 +329,8 @@ export interface Product {
   readonly description: LocalizedText;
   readonly shortDescription: LocalizedText;
   readonly favorite: boolean;
+  /** How the product is tracked (`none` when absent; only in a group with `stockTracking`). */
+  readonly tracking?: ProductTracking;
   readonly favoriteHandheld?: boolean;
   readonly generic: boolean;
   readonly toCheck: boolean;
@@ -458,6 +474,7 @@ export const PRODUCT_SECTIONS = [
   'variants',
   'stations',
   'stock',
+  'tracking',
   'attributes',
   'composition',
   'media',
@@ -477,5 +494,6 @@ export const PRODUCT_TAB_RULES = {
   variants: { feature: 'productsVariants' },
   stations: { feature: 'ordering' },
   stock: { feature: 'warehouse' },
+  tracking: { feature: 'stockTracking' },
   media: { feature: 'media' },
 } as const satisfies Partial<Record<ProductSection, TabRule>>;

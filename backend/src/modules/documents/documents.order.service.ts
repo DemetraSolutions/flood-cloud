@@ -17,7 +17,10 @@ import { actorOfCaller } from '../product-catalog/caller.ts';
 import { textOrNull } from '../sales/sales.document.ts';
 import type { StockService, StockTarget } from '../stock/stock.service.ts';
 import type { WarehouseIndexGuard } from '../warehouse/warehouse.indexes.ts';
-import { logistaLinesOf, productsNeedingRatio, stockLinesOf } from './documents.order.lines.ts';
+import { logistaLinesOf, orderStockLines, productsNeedingRatio } from './documents.order.lines.ts';
+import { loadQuantityOf, trackingProblems } from './documents.tracking.ts';
+import type { LineTracking } from './documents.tracking.ts';
+import { refusing } from '../warehouse/warehouse.tracking.ts';
 import type { StockLoadBody } from './documents.order.schemas.ts';
 import type { DocumentsService, VersionedDocument } from './documents.service.ts';
 import type { DocumentsSourceRepository } from './documents.source.repository.ts';
@@ -220,9 +223,27 @@ export function createDocumentsOrderService(deps: DocumentsOrderDeps): Documents
       if (companyId === null || placeId === null) {
         throw conflict(companyId === null ? 'companyId' : 'placeId', 'missing');
       }
-      const lines = stockLinesOf(stored);
-      if (lines.length === 0) {
+      const tracking = new Map<number, LineTracking>((body.lines ?? []).map((line) => [line.index, line]));
+      const entries = orderStockLines(stored, tracking);
+      if (entries.length === 0) {
         throw invalid([{ field: 'lines', issue: 'required' }]);
+      }
+      const lines = entries.map((entry) => entry.line);
+      // The lots and the serial numbers (step LT3): a line the body names that is not a product line of the order is incorrect; the tracked lines are judged as for a manual load.
+      const named = (body.lines ?? []).flatMap((line, position) => (entries.some((entry) => entry.index === line.index) ? [] : [{ field: `lines.${String(position)}.index`, issue: 'incorrect' }]));
+      if (named.length > 0) {
+        throw invalid(named);
+      }
+      if (setup.stockTracking === true || tracking.size > 0) {
+        const products = new Map((await source.findProducts(principal, access, [...new Map(lines.map((line) => [line.productId, ObjectId.createFromHexString(line.productId)])).values()])).map((product) => [product.id.toHexString(), product]));
+        const problems = trackingProblems(
+          entries.map(({ index, line }) => ({ productId: ObjectId.createFromHexString(line.productId), prefix: `lines.${String(index)}.`, side: 'load' as const, quantity: line.quantity, loadQuantity: loadQuantityOf(products.get(line.productId), line.quantity, line.unit), tracking: tracking.get(index) })),
+          products,
+          setup.stockTracking === true,
+        );
+        if (problems.length > 0) {
+          throw invalid(problems);
+        }
       }
       const storages = await source.findStorages(principal, access, placeId);
       if (body.storageId !== undefined && !storages.all.some((storage) => storage.equals(body.storageId!))) {
@@ -255,6 +276,7 @@ export function createDocumentsOrderService(deps: DocumentsOrderDeps): Documents
         load: lines,
         storageId,
         ruleId,
+        strict: true,
         ...(supplierId === null ? {} : { supplierId }),
         reference: { type: 'order', date: stored['date'] instanceof Date ? stored['date'] : date, number: printed },
       };
@@ -265,7 +287,7 @@ export function createDocumentsOrderService(deps: DocumentsOrderDeps): Documents
         if (await stock.hasDocumentMovements(principal, access, id)) {
           throw conflict('movementCreated', 'loaded');
         }
-        const outcome = await stock.reconcileOrigin(principal, access, { kind: 'document', id }, target, { userId: principal.userId });
+        const outcome = await refusing(() => stock.reconcileOrigin(principal, access, { kind: 'document', id }, target, { userId: principal.userId }), (productId) => `lines.${String(entries.find((entry) => entry.line.productId === productId)!.index)}.`);
         if (outcome.movementIds.length === 0) {
           throw invalid([{ field: 'lines', issue: 'incorrect' }]);
         }

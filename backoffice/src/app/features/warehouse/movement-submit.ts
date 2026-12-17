@@ -3,7 +3,7 @@ import { FieldTree, TreeValidationResult } from '@angular/forms/signals';
 import { ApiError } from '../../core/api/api-error';
 import { I18nService } from '../../core/i18n/i18n.service';
 import { IdempotencyKey } from '../../shared/util/idempotency';
-import { createFailure, rejection } from './warehouse-errors';
+import { createFailure, isTrackedConflict, rejection } from './warehouse-errors';
 
 /**
  * The state of one submission of a movement form: the message of a failure, the problems the server found that have no
@@ -40,7 +40,7 @@ export class SubmitRun {
   }
 
   /**
-   * What a failed write does: the reasons of a `422` go under their fields (and, what has no field, in the problems), any
+   * What a failed write does: the reasons of a `422` (and of a `409` of the lots or serial numbers) go under their fields (and, what has no field, in the problems), any
    * other failure becomes the message.
    *
    * @param error The caught error.
@@ -48,7 +48,7 @@ export class SubmitRun {
    * @returns The errors for the fields, for the action of `submit`.
    */
   reject(error: unknown, form: FieldTree<unknown>): TreeValidationResult {
-    if (error instanceof ApiError && error.code === 'VALIDATION_ERROR' && error.details.length > 0) {
+    if (error instanceof ApiError && ((error.code === 'VALIDATION_ERROR' && error.details.length > 0) || isTrackedConflict(error))) {
       const found = rejection(this.i18n, error, form);
       this.problems.set(found.problems);
       return found.errors;

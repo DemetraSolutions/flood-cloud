@@ -14,10 +14,11 @@ import { TextField } from '../../shared/ui/text-field/text-field';
 import { Textarea } from '../../shared/ui/textarea/textarea';
 import { ToastService } from '../../shared/ui/toast/toast.service';
 import { parseDecimal } from '../documents/editor/editor-model';
-import { dateTimeIssue, dateTimeLocal, emptyLine, instantOf, LineModel, linesTouched, mergeLines, pickProduct, quantityIssue, withoutLine } from './movement-model';
-import { LineMerge, LinePick, MovementLines } from './movement-lines';
+import { dateTimeIssue, dateTimeLocal, emptyLine, instantOf, LineModel, linesTouched, mergeLines, pickProduct, quantityIssue, withoutLine, withTracked } from './movement-model';
+import { LineMerge, LinePick, LineTrackedChange, MovementLines } from './movement-lines';
 import { SubmitRun } from './movement-submit';
 import { StorageSelect } from './storage-select';
+import { derivedQuantity, isDerived, trackedBody, trackedIssue } from './tracking.types';
 import { WarehouseApi } from './warehouse-api';
 import { SetupPlace, warehouseRoute } from './warehouse.types';
 
@@ -95,7 +96,8 @@ export class TransferForm {
     );
     applyEach(path.lines, (line) => {
       validate(line.productId, ({ value, valueOf }) => (value() === '' ? { kind: 'required' } : valueOf(path.lines).filter((other) => other.productId === value()).length > 1 ? { kind: 'duplicate' } : undefined));
-      validate(line.quantity, ({ value }) => number(quantityIssue(value(), false)));
+      validate(line.quantity, ({ value, valueOf }) => (isDerived(valueOf(line.tracked)) ? undefined : number(quantityIssue(value(), false))));
+      validate(line.tracked, ({ value }) => number(trackedIssue(value(), 'transfer') === undefined ? undefined : 'incorrect'));
     });
   });
 
@@ -134,6 +136,10 @@ export class TransferForm {
     this.model.update((model) => ({ ...model, lines: pickProduct(model.lines, pick.index, pick.option) }));
   }
 
+  protected onTracked(change: LineTrackedChange): void {
+    this.model.update((model) => ({ ...model, lines: withTracked(model.lines, change.index, change.value) }));
+  }
+
   protected onMerge(merge: LineMerge): void {
     this.model.update((model) => ({ ...model, lines: mergeLines(model.lines, merge.from, merge.into) }));
   }
@@ -150,7 +156,7 @@ export class TransferForm {
           from: { placeId: model.from.placeId, storageId: model.from.storageId },
           to: { placeId: model.to.placeId, storageId: model.to.storageId },
           ...(model.note.trim() === '' ? {} : { note: model.note.trim() }),
-          lines: model.lines.map((line) => ({ productId: line.productId, quantity: Number(parseDecimal(line.quantity)) })),
+          lines: model.lines.map((line) => ({ productId: line.productId, quantity: isDerived(line.tracked) ? derivedQuantity(line.tracked) : Number(parseDecimal(line.quantity)), ...trackedBody(line.tracked, 'transfer') })),
         };
         try {
           const result = await this.api.createOperation(this.groupId(), 'transfers', body, this.run.keyFor(body));

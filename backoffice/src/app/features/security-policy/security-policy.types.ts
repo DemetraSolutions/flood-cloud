@@ -6,6 +6,8 @@ export type NonBrowserMode = 'report' | 'block';
 export type SustainedMode = 'report' | 'enforce';
 /** Whether SA users can create personal MCP tokens (default `disabled`). */
 export type McpTokensMode = 'enabled' | 'disabled';
+/** Whether the API of the platform integrators (`/partner/v1`) answers at all (default `enabled`): the master switch. */
+export type PartnerApiMode = 'enabled' | 'disabled';
 /** Where a value in force comes from: saved by an administrator, the default of the server, or forced by the server (report only whatever is saved). */
 export type PolicySource = 'database' | 'default' | 'forced';
 
@@ -14,10 +16,12 @@ export interface SecurityPolicy {
   readonly nonBrowserRequests: NonBrowserMode;
   readonly sustainedLimits: SustainedMode;
   readonly mcpTokens: McpTokensMode;
+  readonly partnerApi: PartnerApiMode;
   readonly sources: {
     readonly nonBrowserRequests: PolicySource;
     readonly sustainedLimits: PolicySource;
     readonly mcpTokens: PolicySource;
+    readonly partnerApi: PolicySource;
   };
   /** The thresholds in force, from the configuration of the server (read only). */
   readonly limits: {
@@ -32,6 +36,7 @@ export interface SecurityPolicyChange {
   readonly nonBrowserRequests?: NonBrowserMode;
   readonly sustainedLimits?: SustainedMode;
   readonly mcpTokens?: McpTokensMode;
+  readonly partnerApi?: PartnerApiMode;
 }
 
 /** The policy with its version. */

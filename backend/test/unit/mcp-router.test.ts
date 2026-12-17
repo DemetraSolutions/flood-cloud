@@ -81,7 +81,7 @@ async function start(options: Partial<McpHandlerDeps> = {}, allowedOrigins: read
     createMcpRouter({
       module: { authenticate, handle },
       allowedOrigins,
-      rateLimit: { limiter, apiRule: rules.apiPerUser, authFailureRule: rules.unauthenticatedPerIp, apiKeyAuthFailureRule: rules.unauthenticatedPublicPerIp, onExceeded: () => undefined },
+      rateLimit: { limiter, apiRule: rules.apiPerUser, authFailureRule: rules.unauthenticatedPerIp, apiKeyAuthFailureRule: rules.unauthenticatedPublicPerIp, partnerAuthFailureRule: rules.unauthenticatedPartnerPerIp, onExceeded: () => undefined },
       rules,
     }),
   );

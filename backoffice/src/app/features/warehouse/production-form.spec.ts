@@ -5,6 +5,7 @@ import { By } from '@angular/platform-browser';
 import { provideRouter, Router } from '@angular/router';
 import { provideApiTesting, settle } from '../../../testing/api';
 import { echoTranslations } from '../../../testing/document-editor';
+import { fakeFeatureFlags } from '../../../testing/groups';
 import { signIn } from '../../../testing/session';
 import { fakeApiError, fakeMovementDetail } from '../../../testing/warehouse';
 import { ReferenceApi } from '../../core/reference/reference-api';
@@ -14,6 +15,8 @@ import { Textarea } from '../../shared/ui/textarea/textarea';
 import { ToastService } from '../../shared/ui/toast/toast.service';
 import { ProductionForm, ProductionModel } from './production-form';
 import { StorageSelect } from './storage-select';
+import { TrackingApi } from './tracking-api';
+import { TrackedPart } from './tracking.types';
 import { BillComponent, WarehouseApi } from './warehouse-api';
 import { OperationResult, SetupPlace } from './warehouse.types';
 
@@ -43,18 +46,30 @@ interface Page {
   productSearch(): ((text: string) => Promise<{ value: string; label: string }[]>) | null;
   consumptions(): { productId: string; name: string; quantity: number }[] | null;
   billFailed(): boolean;
+  serverIssue(): string | null;
+  onTracked(tracked: TrackedPart): void;
   consumptionRows(): unknown[];
 }
 
 interface Options {
   permissions?: string[];
   components?: Promise<readonly BillComponent[]> | readonly BillComponent[];
+  /** Turns the tracking of lots and serial numbers on, the finished product having this tracking. */
+  tracking?: 'lot' | 'serial';
 }
 
 async function render(options: Options = {}) {
   TestBed.configureTestingModule({ providers: [...provideApiTesting(), provideRouter([])] });
   echoTranslations();
-  signIn({ role: 'SA', groupId: GROUP, permissions: options.permissions ?? ['products:read'] });
+  signIn({
+    role: 'SA',
+    groupId: GROUP,
+    permissions: options.permissions ?? ['products:read'],
+    ...(options.tracking === undefined ? {} : { groupFeatures: fakeFeatureFlags(false, { stockTracking: true }) }),
+  });
+  if (options.tracking !== undefined) {
+    vi.spyOn(TestBed.inject(TrackingApi), 'product').mockResolvedValue({ tracking: options.tracking, lots: [{ id: 'l1', code: 'L1', expiry: null }] });
+  }
   const api = TestBed.inject(WarehouseApi);
   const products = vi.spyOn(api, 'products').mockResolvedValue([{ value: 'pc1', label: 'Pizza' }]);
   const components = vi.spyOn(api, 'components').mockImplementation(() => Promise.resolve(options.components ?? COMPONENTS));
@@ -299,5 +314,43 @@ describe('ProductionForm', () => {
     await submit();
     expect(page.dirty()).toBe(false);
     await view();
+  });
+
+  describe('lots and serial numbers of the finished product', () => {
+    it('shows no tracking without the feature of the group', async () => {
+      const { fill, view, root } = await render();
+      fill();
+      await view();
+      expect(root.querySelector('fc-line-tracking')).toBeNull();
+    });
+
+    it('takes the quantity from the serial numbers and sends them', async () => {
+      const { fill, view, root, page, submit, create } = await render({ tracking: 'serial' });
+      fill();
+      await view();
+      expect(root.querySelector('fc-line-tracking')).not.toBeNull();
+      expect(root.querySelector('fc-text-field input[inputmode="decimal"]')).toBeNull();
+      page.onTracked({ tracking: 'serial', mode: 'new', lots: [], newLots: [], unassigned: '', serials: ['S1', 'S2'] });
+      await view();
+      expect(root.querySelector('p.note[role="status"]')?.textContent).toContain('WAREHOUSE.LOTS.LINE.DERIVED');
+      await submit();
+      const body = create.mock.calls[0][2] as { quantity: number; serials: string[] };
+      expect(body.quantity).toBe(2);
+      expect(body.serials).toEqual(['S1', 'S2']);
+    });
+
+    it('does not send while the lots or serial numbers are missing, and shows what the server refused', async () => {
+      const { fill, view, page, submit, create } = await render({ tracking: 'serial' });
+      fill();
+      await view();
+      await submit();
+      expect(create).not.toHaveBeenCalled();
+      expect(page.serverIssue()).toBeNull();
+      create.mockRejectedValue(fakeApiError(422, 'VALIDATION_ERROR', [{ field: 'serials', issue: 'serialInStock' }]));
+      page.onTracked({ tracking: 'serial', mode: 'new', lots: [], newLots: [], unassigned: '', serials: ['S1'] });
+      await view();
+      await submit();
+      expect(page.serverIssue()).toBe('WAREHOUSE.LOTS.ERROR.SERIAL_IN_STOCK');
+    });
   });
 });

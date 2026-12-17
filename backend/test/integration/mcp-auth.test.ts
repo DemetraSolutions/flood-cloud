@@ -42,6 +42,8 @@ describe('what is not a token of the MCP server', () => {
       ['unknown token of the right shape', { authorization: `Bearer fc_mcp_${'A'.repeat(43)}` }],
       ['store key', { authorization: `Bearer ${store}` }],
       ['access token', { authorization: `Bearer fc_at_${'a'.repeat(43)}` }],
+      ['access token of an integrator', { authorization: `Bearer fc_iat_${'a'.repeat(43)}` }],
+      ['access token of an integrator, DPoP scheme', { authorization: `DPoP fc_iat_${'a'.repeat(43)}` }],
       ['public api key as bearer', { authorization: `Bearer fc_pk_${'a'.repeat(43)}` }],
       ['token as api key header only', { 'x-api-key': user.token }],
       ['token in a cookie only', { cookie: `token=${user.token}; authorization=${user.token}` }],

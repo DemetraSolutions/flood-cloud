@@ -1692,16 +1692,16 @@ void main() {
     });
 
     test(
-      'the sales space belongs to the client and the version is 0.9.0',
+      'the sales space belongs to the client and the version is 0.12.0',
       () async {
         final client = clientFor();
         expect(identical(client.sales, client.sales), isTrue);
-        expect(storeSdkVersion, '0.9.0');
+        expect(storeSdkVersion, '0.12.0');
         cloud.reply('GET', one, okOne(saleJson(), tag: etag));
         await client.sales.getSale(saleId);
         expect(
           cloud.requests.single.headers['user-agent'],
-          'flood_store_sdk/0.9.0',
+          'flood_store_sdk/0.12.0',
         );
         client.close();
       },

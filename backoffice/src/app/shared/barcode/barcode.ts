@@ -1,7 +1,9 @@
 import { Component, computed, inject, input } from '@angular/core';
 import { I18nService } from '../../core/i18n/i18n.service';
 import { TPipe } from '../../core/i18n/t-pipe';
-import { encodeBarcode, MAX_BARCODE_LENGTH } from './barcode-encoder';
+import { encodeBarcode, encodeGs1, MAX_BARCODE_LENGTH } from './barcode-encoder';
+import { BarcodeIssue } from './barcode.types';
+import { Gs1Element } from './gs1';
 
 /**
  * A barcode drawn as SVG from the bars `encodeBarcode` computes: EAN-13 or EAN-8 for a valid
@@ -23,8 +25,12 @@ import { encodeBarcode, MAX_BARCODE_LENGTH } from './barcode-encoder';
 export class Barcode {
   private readonly i18n = inject(I18nService);
 
-  /** The text to encode. */
-  readonly value = input.required<string>();
+  /** The text to encode (ignored when `elements` is given). */
+  readonly value = input('');
+  /** The elements of a GS1-128 symbol: when given, the symbol is GS1-128 and `value` is not used. */
+  readonly elements = input<readonly Gs1Element[] | null>(null);
+  /** Size of the readable text in millimetres; `null` keeps the size of the stylesheet. */
+  readonly textSize = input<number | null>(null);
   /** Height of the bars in millimetres. */
   readonly height = input(12);
   /** Width of the narrowest bar in millimetres. */
@@ -32,7 +38,10 @@ export class Barcode {
   /** Whether the readable text is shown under the bars. */
   readonly showText = input(true);
 
-  private readonly result = computed(() => encodeBarcode(this.value()));
+  private readonly result = computed(() => {
+    const elements = this.elements();
+    return elements === null ? encodeBarcode(this.value()) : encodeGs1(elements);
+  });
   /** What to show: the symbol with its SVG path (one rectangle for each bar, in modules), or the message that says why there is none. */
   protected readonly drawing = computed(() => {
     const result = this.result();
@@ -42,12 +51,20 @@ export class Barcode {
         .join('');
       return { ok: true as const, symbol: result.symbol, path };
     }
-    const message =
-      result.issue === 'empty'
-        ? this.i18n.t('BARCODE.ERROR.EMPTY')
-        : result.issue === 'tooLong'
-          ? this.i18n.t('BARCODE.ERROR.TOO_LONG', { max: MAX_BARCODE_LENGTH })
-          : this.i18n.t('BARCODE.ERROR.UNSUPPORTED', { character: result.character as string });
-    return { ok: false as const, message };
+    return { ok: false as const, message: this.failure(result.issue, result.character) };
   });
+
+  /** The message for a value that cannot be drawn. */
+  private failure(issue: BarcodeIssue, character: string | undefined): string {
+    switch (issue) {
+      case 'empty':
+        return this.i18n.t('BARCODE.ERROR.EMPTY');
+      case 'tooLong':
+        return this.i18n.t('BARCODE.ERROR.TOO_LONG', { max: MAX_BARCODE_LENGTH });
+      case 'gs1':
+        return this.i18n.t('BARCODE.ERROR.GS1');
+      default:
+        return this.i18n.t('BARCODE.ERROR.UNSUPPORTED', { character: character as string });
+    }
+  }
 }

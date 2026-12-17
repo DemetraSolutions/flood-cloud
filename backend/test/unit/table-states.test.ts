@@ -116,11 +116,14 @@ describe('the repository of the state of the tables', () => {
         importers.push(path);
       }
     }
+    // The open bills the variable QR codes of the tables are compared with (step PG2, read only) and the bill of a table the integrators read (step PG3, read only).
     // The backoffice repository (step TV2), for the server of a point of sale (step TV3) its repository and the guard of its indexes, and the writer of the places, which clears the
     // table states of a place inside the transaction that deletes it: nothing else opens the collection.
     assert.deepEqual([...namers].sort(), [
       'modules/store-table-states/store-table-states.indexes.ts',
       'modules/store-table-states/store-table-states.repository.ts',
+      'modules/table-bills/table-bills.repository.ts',
+      'modules/table-qr/table-qr.places.ts',
       'modules/table-states/table-states.repository.ts',
       'shared/legacy-write/companies-places.writer.ts',
     ]);

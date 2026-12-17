@@ -13,11 +13,14 @@ export function actorOf(principal: Pick<AuthPrincipal, 'userId' | 'role'> | unde
 }
 
 /**
- * The actor of the request a response belongs to: the public API key (by its id) when the request authenticated with one, the store (by the id of its store key) when the request authenticated with a store key, the user when it authenticated as one, anonymous otherwise.
+ * The actor of the request a response belongs to: the platform integrator (by its id) when the request authenticated as one, the public API key (by its id) when the request authenticated with one, the store (by the id of its store key) when the request authenticated with a store key, the user when it authenticated as one, anonymous otherwise.
  *
  * @param res The response, whose locals hold the principal.
  */
 export function responseActorOf(res: Response): ActivityActor {
+  if (res.locals.integrator !== undefined) {
+    return { kind: 'integrator', id: res.locals.integrator.integratorId };
+  }
   if (res.locals.apiKey !== undefined) {
     return { kind: 'apiKey', id: res.locals.apiKey.keyId };
   }

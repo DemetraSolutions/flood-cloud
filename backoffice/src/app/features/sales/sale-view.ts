@@ -22,6 +22,7 @@ import { CellTemplate } from '../../shared/ui/data-table/table-templates';
 import { PageHeader } from '../../shared/ui/page-header/page-header';
 import { BadgeTone, StatusBadge } from '../../shared/ui/status-badge/status-badge';
 import { TabItem, TabList } from '../../shared/ui/tab-list/tab-list';
+import { trackingText } from '../documents/lot-serials';
 import { abbreviateId } from '../activity-log/activity-log.types';
 import { contactRoute } from '../contacts/contact.types';
 import { RecordGroup } from '../groups/record-group';
@@ -218,6 +219,9 @@ export class SaleView {
       { key: 'name', header: col('NAME') },
       { key: 'quantity', header: col('QUANTITY'), align: 'end', cell: (row) => formatNumber(row.quantity, this.i18n.locale(), { maximumFractionDigits: 3 }) },
       { key: 'unitPrice', header: col('UNIT_PRICE'), align: 'end', cell: (row) => this.money(row.unitPrice) },
+      ...(this.sale().products.some((line) => line.lot !== null || line.serials.length > 0)
+        ? [{ key: 'tracking', header: col('TRACKING'), cell: (row: Keyed<SaleProduct>) => trackingText(this.i18n, row) }]
+        : []),
       {
         key: 'returned',
         header: col('RETURNED'),
@@ -245,6 +249,9 @@ export class SaleView {
         cell: (row) => this.dateTime(row.date),
       },
       { key: 'amount', header: col('AMOUNT'), align: 'end', cell: (row) => this.money(row.amount) },
+      ...(this.sale().refunds.some((refund) => refund.products.some((line) => line.serials.length > 0))
+        ? [{ key: 'serials', header: col('SERIALS'), cell: (row: Keyed<SaleRefund>) => row.products.flatMap((line) => line.serials).join(', ') }]
+        : []),
       { key: 'state', header: col('STATE'), cell: (row) => (row.canceled ? this.i18n.t('SALES.REFUND.CANCELED') : '') },
     ];
   });

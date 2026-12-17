@@ -39,6 +39,8 @@ export interface RateLimitRules {
   readonly roomsLogExportPerUser: RateLimitRule;
   /** CSV and ZIP exports of the documents of a group per authenticated user: each reads up to a whole perimeter. */
   readonly documentsExportPerUser: RateLimitRule;
+  /** Pages of the reports by lot and by serial number of a group per authenticated user: each scans the tracked products (up to a bounded number) or the movements of a lot, so they have a bucket of their own on top of {@link RateLimitRules.apiPerUser}. */
+  readonly lotReportsPerUser: RateLimitRule;
   /** Calculation previews of a document per authenticated user: the form asks for one at every change, and each reads the catalog lines it names. */
   readonly documentsPreviewPerUser: RateLimitRule;
   /** Writes of the warehouse per authenticated user: movements, corrections, transfers, productions, counts and confirmation of an inventory, supplier orders of a reorder. */
@@ -51,6 +53,16 @@ export interface RateLimitRules {
   readonly cervedLookupPerUserDaily: RateLimitRule;
   /** Failed authentications per client IP on `/public/v1`, apart from the ones of `/v1` (the public surface is called by servers, `/v1` by offices behind a NAT). */
   readonly unauthenticatedPublicPerIp: RateLimitRule;
+  /** Failed authentications per client IP on `/partner/v1`, apart from the ones of the other surfaces; also counts the refused requests of the token endpoint (see `partnerTokenFailurePerIp` use). */
+  readonly unauthenticatedPartnerPerIp: RateLimitRule;
+  /** Requests to the token endpoint of the partner API per client IP, whatever their outcome. Runs before the body is read. */
+  readonly partnerTokenPerIp: RateLimitRule;
+  /** Access tokens an integrator may ask for per minute; the subject is the integrator id, known only from a verified assertion, so the service consumes it with the bucket and limit of this rule (the key is never derived from the request). */
+  readonly partnerTokenPerIntegrator: RateLimitRule;
+  /** Creations, changes, key operations, suspensions and revocations of integrators, and the grants of the groups, per authenticated user. */
+  readonly integratorAdminPerUser: RateLimitRule;
+  /** Attempts of the password asked again by the integrator operations, per authenticated user (the same threshold as the login per username). */
+  readonly integratorPasswordPerUser: RateLimitRule;
   /** Every `/v1` request per authenticated user (always applied to `user` routes by the route builder). */
   readonly apiPerUser: RateLimitRule;
   /** Every `/v1` request per authenticated user per hour: the sustained use, applied after {@link RateLimitRules.apiPerUser} by `sustainedRateLimit`. */
@@ -73,6 +85,8 @@ export interface RateLimitRules {
   readonly storeIntegrationOrdersWritePerStore: RateLimitRule;
   /** Writes of the table reservations (the write and the deletion of one) per store key per minute: the point of sale sends one after every change. Runs before the operator and the body. */
   readonly storeTableReservationsWritePerStore: RateLimitRule;
+  /** Writes of the payments of the tables per store key per minute, declared by the write routes of `/store-context/table-payments`: the capability and the outcomes. */
+  readonly storeTablePaymentsWritePerStore: RateLimitRule;
   /** Openings of the events stream of the server of a point of sale per store key per minute (`GET /store-context/events/stream`): the server reconnects with a growing wait, so a loop is bounded here. Runs before the stream is opened. */
   readonly storeStreamPerStore: RateLimitRule;
   /** Writes per public API key per minute, declared by the write routes of `/public/v1` (the catalog, the contacts and the advanced loyalty cards share this one budget). */
@@ -89,6 +103,14 @@ export interface RateLimitRules {
   readonly publicReservationsPerPlace: Readonly<{ bucket: string; limit: number }>;
   /** Creations of table reservations of one public API key in one point of sale, consumed by the service before {@link RateLimitRules.publicReservationsPerPlace}, with the same limit as the one of the orders but its own counter. */
   readonly publicReservationsPerKeyPlace: Readonly<{ bucket: string; limit: number }>;
+  /** Holds, confirmations and releases of table payments of one integrator per minute, together (`table-payments-write:integrator`): runs before the body is read. */
+  readonly tablePaymentsWritePerIntegrator: RateLimitRule;
+  /** Reads of payments and of bills of the tables of one integrator per minute (the lazy expiry of holds writes, so reads are bounded too). */
+  readonly tablePaymentsReadPerIntegrator: RateLimitRule;
+  /** Holds of table payments of one integrator in one point of sale per minute, consumed by the service before {@link RateLimitRules.tablePaymentsPerPlace}. */
+  readonly tablePaymentsPerIntegratorPlace: Readonly<{ bucket: string; limit: number }>;
+  /** Holds of table payments in one point of sale per minute, over every integrator. */
+  readonly tablePaymentsPerPlace: Readonly<{ bucket: string; limit: number }>;
   /** Creations and cancellations of activation codes and revocations of store keys per authenticated user. */
   readonly storeKeyAdminPerUser: RateLimitRule;
   /** Creations, changes and revocations of public API keys per authenticated user. */
@@ -282,6 +304,11 @@ export function createRateLimitRules(config: Config): RateLimitRules {
     }),
     loginPerIp: Object.freeze({ bucket: 'login:ip', limit: config.rateLimitLoginPerIp, key: ip }),
     unauthenticatedPerIp: Object.freeze({ bucket: 'auth-fail:ip', limit: config.rateLimitUnauthenticatedPerIp, key: ip }),
+    unauthenticatedPartnerPerIp: Object.freeze({ bucket: 'auth-fail:partner:ip', limit: config.rateLimitUnauthenticatedPartnerPerIp, key: ip }),
+    partnerTokenPerIp: Object.freeze({ bucket: 'partner-token:ip', limit: config.rateLimitPartnerTokenPerIp, key: ip }),
+    partnerTokenPerIntegrator: Object.freeze({ bucket: 'partner-token:integrator', limit: config.rateLimitPartnerTokenPerIntegrator, key: () => null }),
+    integratorPasswordPerUser: Object.freeze({ bucket: 'integrator-password:user', limit: config.rateLimitLoginPerUsername, key: perUser }),
+    integratorAdminPerUser: Object.freeze({ bucket: 'integratorAdmin:user', limit: config.rateLimitIntegratorAdminPerUser, key: perUser }),
     unauthenticatedPublicPerIp: Object.freeze({ bucket: 'auth-fail:public:ip', limit: config.rateLimitUnauthenticatedPublicPerIp, key: ip }),
     refreshPerIp: Object.freeze({ bucket: 'refresh:ip', limit: config.rateLimitRefreshPerIp, key: ip }),
     usernameCheckPerUser: Object.freeze({ bucket: 'usernameCheck:user', limit: config.rateLimitUsernameCheckPerUser, key: perUser }),
@@ -302,6 +329,7 @@ export function createRateLimitRules(config: Config): RateLimitRules {
     roomsLogPerUser: Object.freeze({ bucket: 'rooms-log:user', limit: config.rateLimitRoomsLogPerUser, key: perUser }),
     roomsLogExportPerUser: Object.freeze({ bucket: 'rooms-log-export:user', limit: config.rateLimitRoomsLogExportPerUser, key: perUser }),
     documentsExportPerUser: Object.freeze({ bucket: 'documents-export:user', limit: config.rateLimitDocumentsExportPerUser, key: perUser }),
+    lotReportsPerUser: Object.freeze({ bucket: 'lot-reports:user', limit: config.rateLimitLotReportsPerUser, key: perUser }),
     documentsPreviewPerUser: Object.freeze({ bucket: 'documents-preview:user', limit: config.rateLimitDocumentsPreviewPerUser, key: perUser }),
     warehouseWritePerUser: Object.freeze({ bucket: 'warehouse-write:user', limit: config.rateLimitWarehouseWritePerUser, key: perUser }),
     tobaccosImportPerUser: Object.freeze({ bucket: 'tobaccos-import:user', limit: config.rateLimitTobaccosImportPerUser, windowSeconds: HOUR_SECONDS, key: perUser }),
@@ -314,6 +342,7 @@ export function createRateLimitRules(config: Config): RateLimitRules {
     storeCatalogWritePerStore: Object.freeze({ bucket: 'store-catalog-write:store', limit: config.rateLimitStoreCatalogWritePerStore, key: (_req: Request, res: Response) => res.locals.store?.keyId.toHexString() ?? null }),
     storeSalesWritePerStore: Object.freeze({ bucket: 'store-sales-write:store', limit: config.rateLimitStoreSalesWritePerStore, key: (_req: Request, res: Response) => res.locals.store?.keyId.toHexString() ?? null }),
     storeTableReservationsWritePerStore: Object.freeze({ bucket: 'store-table-reservations-write:store', limit: config.rateLimitStoreTableReservationsWritePerStore, key: (_req: Request, res: Response) => res.locals.store?.keyId.toHexString() ?? null }),
+    storeTablePaymentsWritePerStore: Object.freeze({ bucket: 'store-table-payments-write:store', limit: config.rateLimitStoreTablePaymentsWritePerStore, key: (_req: Request, res: Response) => res.locals.store?.keyId.toHexString() ?? null }),
     storeTableStatesWritePerStore: Object.freeze({ bucket: 'store-table-states-write:store', limit: config.rateLimitStoreTableStatesWritePerStore, key: (_req: Request, res: Response) => res.locals.store?.keyId.toHexString() ?? null }),
     storeWarehouseWritePerStore: Object.freeze({ bucket: 'store-warehouse-write:store', limit: config.rateLimitStoreWarehouseWritePerStore, key: (_req: Request, res: Response) => res.locals.store?.keyId.toHexString() ?? null }),
     storeStreamPerStore: Object.freeze({ bucket: 'store-stream:store', limit: config.rateLimitStoreStreamPerStore, key: (_req: Request, res: Response) => res.locals.store?.keyId.toHexString() ?? null }),
@@ -325,6 +354,10 @@ export function createRateLimitRules(config: Config): RateLimitRules {
     publicReservationsWritePerKey: Object.freeze({ bucket: 'public-reservations-write:key', limit: config.rateLimitPublicReservationsWritePerKey, key: (_req: Request, res: Response) => res.locals.apiKey?.keyId.toHexString() ?? null }),
     publicReservationsPerPlace: Object.freeze({ bucket: 'public-reservations:place', limit: config.rateLimitPublicOrdersPerPlace }),
     publicReservationsPerKeyPlace: Object.freeze({ bucket: 'public-reservations:key-place', limit: config.rateLimitPublicOrdersPerKeyPlace }),
+    tablePaymentsWritePerIntegrator: Object.freeze({ bucket: 'table-payments-write:integrator', limit: config.rateLimitTablePaymentsWritePerIntegrator, key: (_req: Request, res: Response) => res.locals.integrator?.integratorId.toHexString() ?? null }),
+    tablePaymentsPerIntegratorPlace: Object.freeze({ bucket: 'table-payments:integrator-place', limit: config.rateLimitTablePaymentsPerIntegratorPlace }),
+    tablePaymentsPerPlace: Object.freeze({ bucket: 'table-payments:place', limit: config.rateLimitTablePaymentsPerPlace }),
+    tablePaymentsReadPerIntegrator: Object.freeze({ bucket: 'table-payments-read:integrator', limit: config.rateLimitTablePaymentsReadPerIntegrator, key: (_req: Request, res: Response) => res.locals.integrator?.integratorId.toHexString() ?? null }),
     storeActivationPerIp: Object.freeze({ bucket: 'storeActivation:ip', limit: config.rateLimitStoreActivationPerIp, key: ip }),
     storeKeyAdminPerUser: Object.freeze({ bucket: 'storeKeyAdmin:user', limit: config.rateLimitStoreKeyAdminPerUser, key: perUser }),
     apiKeyAdminPerUser: Object.freeze({ bucket: 'apiKeyAdmin:user', limit: config.rateLimitApiKeyAdminPerUser, key: perUser }),

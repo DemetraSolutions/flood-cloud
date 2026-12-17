@@ -7,6 +7,10 @@ import { bounded } from '../../shared/security/scope/bounded.ts';
 import { groupDatabaseFor } from '../../shared/security/scope/group-access.ts';
 import type { GroupAccess } from '../../shared/security/scope/group-access.ts';
 import type { ScopeHolder } from '../../shared/security/scope/principal.ts';
+import { lotsOf, trackingOf as trackingOfProduct } from '../products/products.tracking.ts';
+import { createStockRepository } from '../stock/stock.repository.ts';
+import type { TrackedProduct } from '../stock/stock.tracking.ts';
+import type { CountAnomaly, CountWrite, FrozenExpected, ProductTracking } from './warehouse-inventory.tracked.ts';
 
 /** The longest a count or an aggregation of the progress of a session may take, in milliseconds. */
 const PROGRESS_MAX_TIME_MS = 30_000;
@@ -52,6 +56,8 @@ export interface ConfirmationProgress {
   readonly movements?: number;
   readonly differences?: number;
   readonly skipped?: number;
+  /** Added to the counters of the parts of a count that were not applied as counted (`confirmation.anomalies.<code>`). */
+  readonly anomalies?: Readonly<Partial<Record<CountAnomaly, number>>>;
 }
 
 /** One count of a product, as the confirmation reads it. */
@@ -59,6 +65,12 @@ export interface StoredCount {
   readonly id: ObjectId;
   readonly productId: ObjectId;
   readonly countedQuantity: number;
+  /** The lots of a product counted by lot (a lot to create has `lotId` `null`). */
+  readonly lots?: readonly { readonly lotId: ObjectId | null; readonly code: string; readonly expiry: Date | null; readonly countedQuantity: number }[];
+  /** What was counted with no lot, for a product counted by lot. */
+  readonly unassigned?: number;
+  /** The serial numbers counted, for a product counted by serial number. */
+  readonly serials?: readonly string[];
 }
 
 /** What the confirmation freezes on a count when it applies it (in the same write that marks it applied), so a confirmed session stays a stable historical document. */
@@ -71,6 +83,8 @@ export interface AppliedCount {
   readonly difference: number | null;
   /** The weighted average cost of the product at that moment (`0` when it has none). */
   readonly unitCost: number;
+  /** The lots, the part with no lot and the serial numbers of a tracked product the count was compared with (frozen with the total, step LT4). */
+  readonly expected: FrozenExpected;
 }
 
 /** The stock of a storage and the cost of a product at one moment. */
@@ -98,6 +112,8 @@ export interface StoredDifference {
   readonly countedAt: Date;
   readonly countedBy: ObjectId;
   readonly product: { readonly code: unknown; readonly name: unknown; readonly measureLoad: unknown };
+  /** The stored count as the pipeline joined it (its lots, the part with no lot, the serial numbers and, once applied, what they were compared with). */
+  readonly count: Document;
   /** The stock now; `null` when it is not a number (the product is left out of the confirmation). */
   readonly stock: number | null;
   readonly difference: number | null;
@@ -154,7 +170,11 @@ export interface InventoryRepository {
   /** Cancels a session, only if it is open or failed (the corrections a failed confirmation already wrote stay: they are movements like any other); `false` when it is not. The storage is free again. */
   cancel(principal: ScopeHolder, access: GroupAccess, id: ObjectId, by: ObjectId, at: Date): Promise<boolean>;
   /** Writes the counts of a block: touches the session (only if it is open: `false` when it is not, so the caller aborts its transaction), then upserts the counts with a value and deletes the ones that are taken away. */
-  writeCounts(principal: ScopeHolder, access: GroupAccess, id: ObjectId, counts: readonly { readonly productId: ObjectId; readonly countedQuantity: number | null }[], by: ObjectId, at: Date): Promise<boolean>;
+  writeCounts(principal: ScopeHolder, access: GroupAccess, id: ObjectId, counts: readonly CountWrite[], by: ObjectId, at: Date): Promise<boolean>;
+  /** The tracking and the master data of the lots of some products (a product that is not there is missing): what the validation of the counts needs, in one read. */
+  trackingOf(principal: ScopeHolder, access: GroupAccess, ids: readonly ObjectId[]): Promise<Map<string, ProductTracking>>;
+  /** The products as the stock reads them for the storage of a session (tracking, lots with their stock and serial numbers): the tracked part of a page of lines or differences. */
+  trackedOf(principal: ScopeHolder, access: GroupAccess, session: Document, ids: readonly ObjectId[]): Promise<Map<string, TrackedProduct>>;
   /** Which of the products are in the perimeter of the session (kept in stock, not in the trash, in its categories). */
   productsInPerimeter(principal: ScopeHolder, access: GroupAccess, session: Document, ids: readonly ObjectId[]): Promise<Set<string>>;
   /** The next products of the perimeter after `after` in the order of their ids (at most `limit`), with the text filter if any; `scanned` is how many it looked at. */
@@ -215,6 +235,9 @@ export function perimeterFilter(session: Document): Filter<Document> {
   return { trash: { $ne: true }, type: { $ne: 'service' }, 'availability.warehouse': true, ...(categories.length === 0 ? {} : { categories: { $in: categories.flatMap((id) => [id, id.toHexString()]) } }) };
 }
 
+/** The counts of a tracked product counted in detail (by lot, with the part with no lot, or by serial number): they are listed among the differences whatever their total, because the lots or the numbers can differ while the total does not (the service drops the ones that do not). */
+const DETAILED_COUNT: Document[] = [{ lots: { $exists: true } }, { unassigned: { $exists: true } }, { serials: { $exists: true } }];
+
 const leafOf = (session: Document): string => ['quantity', `__${(session['placeId'] as ObjectId).toHexString()}`, `__${(session['storageId'] as ObjectId).toHexString()}`, 'value'].join('.');
 
 /** The text filter of a search of products: the code (prefix), a barcode (exact) or any language of the name (contains), all case-insensitive and literal. */
@@ -243,7 +266,7 @@ function differencesPipeline(session: Document, after: ObjectId | null, onlyDiff
     { $addFields: { stock: { $cond: [{ $eq: [{ $type: '$product.stock' }, 'missing'] }, 0, { $cond: [{ $and: [{ $isNumber: '$product.stock' }, { $gt: ['$product.stock', -1e308] }, { $lt: ['$product.stock', 1e308] }] }, '$product.stock', null] }] } } },
     { $addFields: { difference: { $cond: [{ $eq: ['$stock', null] }, null, { $round: [{ $subtract: ['$countedQuantity', '$stock'] }, 6] }] } } },
     { $addFields: { value: { $cond: [{ $eq: ['$difference', null] }, null, { $multiply: ['$difference', { $cond: [{ $and: [{ $isNumber: '$product.cost' }, { $gt: ['$product.cost', -1e308] }, { $lt: ['$product.cost', 1e308] }] }, '$product.cost', 0] }] }] } } },
-    ...(onlyDifferent ? [{ $match: { $or: [{ difference: null }, { difference: { $ne: 0 } }] } }] : []),
+    ...(onlyDifferent ? [{ $match: { $or: [{ difference: null }, { difference: { $ne: 0 } }, ...DETAILED_COUNT] } }] : []),
   ];
 }
 
@@ -261,7 +284,7 @@ function frozenPipeline(after: ObjectId | null, id: ObjectId, onlyDifferent: boo
     ...(withProduct ? [{ $lookup: { from: 'products', localField: 'productId', foreignField: '_id', pipeline: [{ $project: { code: 1, name: 1, measureLoad: 1 } }], as: 'product' } }, { $unwind: '$product' }] : []),
     { $addFields: { stock: { $ifNull: ['$expectedQuantity', null] }, difference: { $ifNull: ['$difference', null] } } },
     { $addFields: { value: { $cond: [{ $eq: ['$difference', null] }, null, { $multiply: ['$difference', { $ifNull: ['$unitCost', 0] }] }] } } },
-    ...(onlyDifferent ? [{ $match: { $or: [{ difference: null }, { difference: { $ne: 0 } }] } }] : []),
+    ...(onlyDifferent ? [{ $match: { $or: [{ difference: null }, { difference: { $ne: 0 } }, ...DETAILED_COUNT] } }] : []),
   ];
 }
 
@@ -276,6 +299,8 @@ const totalsOf = (row: Document | undefined): DifferenceTotals => (row === undef
  * @param databases Database accessor.
  */
 export function createInventoryRepository(databases: Databases): InventoryRepository {
+  // The reader of the stock the tracked lines are read with: made once, not at every call.
+  const stock = createStockRepository(databases);
   const db = (principal: ScopeHolder, access: GroupAccess) => groupDatabaseFor(principal, access, databases);
   const sessions = (principal: ScopeHolder, access: GroupAccess) => db(principal, access).collection('warehouse_inventories');
   const counts = (principal: ScopeHolder, access: GroupAccess) => db(principal, access).collection('warehouse_inventory_counts');
@@ -325,14 +350,32 @@ export function createInventoryRepository(databases: Databases): InventoryReposi
       if ((await sessions(principal, access).updateOne({ _id: id, state: 'open' }, { $set: { updatedAt: at }, $inc: { countsRevision: 1 } })).matchedCount !== 1) {
         return false;
       }
-      const operations: AnyBulkWriteOperation<Document>[] = items.map((item) =>
-        item.countedQuantity === null
-          ? { deleteOne: { filter: { inventoryId: id, productId: item.productId } } }
-          : { updateOne: { filter: { inventoryId: id, productId: item.productId }, update: { $set: { countedQuantity: item.countedQuantity, countedAt: at, countedBy: by } }, upsert: true } },
-      );
+      const operations: AnyBulkWriteOperation<Document>[] = items.map((item) => {
+        if (item.countedQuantity === null) {
+          return { deleteOne: { filter: { inventoryId: id, productId: item.productId } } };
+        }
+        // A count replaces the previous one whole: what it does not name (lots, the part with no lot, serial numbers) is taken away.
+        const named = { ...(item.lots === undefined ? {} : { lots: item.lots.map((lot) => ({ ...lot })) }), ...(item.unassigned === undefined ? {} : { unassigned: item.unassigned }), ...(item.serials === undefined ? {} : { serials: [...item.serials] }) };
+        // A count never names both lots and serial numbers (the schema refuses it), so there is always something to take away.
+        const dropped = Object.fromEntries(['lots', 'unassigned', 'serials'].filter((field) => !(field in named)).map((field) => [field, '']));
+        return {
+          updateOne: {
+            filter: { inventoryId: id, productId: item.productId },
+            update: { $set: { countedQuantity: item.countedQuantity, countedAt: at, countedBy: by, ...named }, $unset: dropped },
+            upsert: true,
+          },
+        };
+      });
       await counts(principal, access).bulkWrite(operations, { ordered: false });
       return true;
     },
+
+    trackingOf: async (principal, access, ids) => {
+      const found = await bounded(() => products(principal, access).find({ _id: { $in: [...ids] } }, { projection: { tracking: 1, lots: 1 }, limit: ids.length, maxTimeMS: LIST_MAX_TIME_MS }).toArray());
+      return new Map(found.map((product) => [(product['_id'] as ObjectId).toHexString(), { tracking: trackingOfProduct(product), lots: lotsOf(product['lots']) }]));
+    },
+
+    trackedOf: (principal, access, session, ids) => stock.readTracked(principal, access, ids, [{ placeId: session['placeId'] as ObjectId, storageId: session['storageId'] as ObjectId }]),
 
     productsInPerimeter: async (principal, access, session, ids) => {
       const found = await bounded(() => products(principal, access).find({ $and: [perimeterFilter(session), { _id: { $in: [...ids] } }] }, { projection: { _id: 1 }, limit: ids.length, maxTimeMS: LIST_MAX_TIME_MS }).toArray());
@@ -393,6 +436,7 @@ export function createInventoryRepository(databases: Databases): InventoryReposi
         countedAt: row['countedAt'] as Date,
         countedBy: row['countedBy'] as ObjectId,
         product: { code: row['product'].code, name: row['product'].name, measureLoad: row['product'].measureLoad },
+        count: Object.fromEntries(Object.entries(row).filter(([key]) => key !== 'product')),
         stock: row['stock'] as number | null,
         difference: row['difference'] as number | null,
         value: row['value'] as number | null,
@@ -424,23 +468,30 @@ export function createInventoryRepository(databases: Databases): InventoryReposi
     release: (principal, access, id, owner) => releaseLease(sessions(principal, access), id, owner),
 
     nextCounts: async (principal, access, id, after, limit) => {
-      const found = await bounded(() => counts(principal, access).find({ inventoryId: id, ...(after === null ? {} : { productId: { $gt: after } }), appliedAt: { $exists: false } }, { projection: { productId: 1, countedQuantity: 1 }, sort: { productId: 1 }, limit, maxTimeMS: LIST_MAX_TIME_MS }).toArray());
-      return found.map((count) => ({ id: count['_id'] as ObjectId, productId: count['productId'] as ObjectId, countedQuantity: count['countedQuantity'] as number }));
+      const found = await bounded(() => counts(principal, access).find({ inventoryId: id, ...(after === null ? {} : { productId: { $gt: after } }), appliedAt: { $exists: false } }, { projection: { productId: 1, countedQuantity: 1, lots: 1, unassigned: 1, serials: 1 }, sort: { productId: 1 }, limit, maxTimeMS: LIST_MAX_TIME_MS }).toArray());
+      return found.map((count) => ({
+        id: count['_id'] as ObjectId,
+        productId: count['productId'] as ObjectId,
+        countedQuantity: count['countedQuantity'] as number,
+        ...(Array.isArray(count['lots']) ? { lots: count['lots'] as NonNullable<StoredCount['lots']> } : {}),
+        ...(typeof count['unassigned'] === 'number' ? { unassigned: count['unassigned'] } : {}),
+        ...(Array.isArray(count['serials']) ? { serials: count['serials'] as string[] } : {}),
+      }));
     },
 
     markApplied: async (principal, access, applied, at, block) => {
       if (applied.length > 0) {
         await counts(principal, access).bulkWrite(
-          applied.map((count) => ({ updateOne: { filter: { _id: count.id }, update: { $set: { appliedAt: at, appliedBlock: block, expectedQuantity: count.expectedQuantity, difference: count.difference, unitCost: count.unitCost } } } })),
+          applied.map((count) => ({ updateOne: { filter: { _id: count.id }, update: { $set: { appliedAt: at, appliedBlock: block, expectedQuantity: count.expectedQuantity, difference: count.difference, unitCost: count.unitCost, ...count.expected } } } })),
           { ordered: false },
         );
       }
     },
 
     saveProgress: async (principal, access, id, owner, progress) => {
-      const { blocks = 0, movements = 0, differences = 0, skipped = 0, phase, cursor } = progress;
+      const { blocks = 0, movements = 0, differences = 0, skipped = 0, anomalies = {}, phase, cursor } = progress;
       return (
-        (await sessions(principal, access).updateOne({ _id: id, 'lease.owner': owner, state: 'confirming' }, { $set: { 'confirmation.phase': phase, 'confirmation.cursor': cursor, 'confirmation.failures': 0, updatedAt: new Date() }, $inc: { 'confirmation.blocks': blocks, 'confirmation.movements': movements, 'confirmation.differences': differences, 'confirmation.skipped': skipped } })).matchedCount === 1
+        (await sessions(principal, access).updateOne({ _id: id, 'lease.owner': owner, state: 'confirming' }, { $set: { 'confirmation.phase': phase, 'confirmation.cursor': cursor, 'confirmation.failures': 0, updatedAt: new Date() }, $inc: { 'confirmation.blocks': blocks, 'confirmation.movements': movements, 'confirmation.differences': differences, 'confirmation.skipped': skipped, ...Object.fromEntries(Object.entries(anomalies).map(([code, count]) => [`confirmation.anomalies.${code}`, count])) } })).matchedCount === 1
       );
     },
 

@@ -17,6 +17,7 @@ import { SecurityPolicyApi } from './security-policy-api';
 import {
   McpTokensMode,
   NonBrowserMode,
+  PartnerApiMode,
   PolicySource,
   SecurityPolicyChange,
   SustainedMode,
@@ -42,20 +43,21 @@ function isBrowserRequired(error: unknown): boolean {
 }
 
 /** The tabs of the page, one per setting. */
-type Section = 'non-browser' | 'limits' | 'mcp';
+type Section = 'non-browser' | 'limits' | 'mcp' | 'partner';
 
 /** The tabs, with the dictionary key of their short label. */
 const SECTIONS: readonly { readonly id: Section; readonly title: string }[] = [
   { id: 'non-browser', title: 'SECURITY_POLICY.SECTION.NON_BROWSER' },
   { id: 'limits', title: 'SECURITY_POLICY.SECTION.LIMITS' },
   { id: 'mcp', title: 'SECURITY_POLICY.SECTION.MCP' },
+  { id: 'partner', title: 'SECURITY_POLICY.SECTION.PARTNER' },
 ];
 
 /**
  * Security policy (`/settings/security`, platform administrators), one tab per setting: what happens to calls that do
  * not come from a browser and to users over the hourly and daily limits, each either only
  * reported in the activity log or refused. The thresholds are shown, read only. Turning on a
- * refusal asks for confirmation; going back to "report only" does not. The save sends only the
+ * refusal, or switching the integrators' API off, asks for confirmation; going back to "report only" does not. The save sends only the
  * fields that changed, with the version read in `If-Match`.
  */
 @Component({
@@ -99,6 +101,10 @@ export class SecurityPolicyPage {
 
   protected readonly mcp = linkedSignal<McpTokensMode | undefined>(() => this.policy()?.mcpTokens);
 
+  protected readonly partner = linkedSignal<PartnerApiMode | undefined>(
+    () => this.policy()?.partnerApi,
+  );
+
   /** What changed against the saved values: only these fields are sent. */
   protected readonly change = computed<SecurityPolicyChange>(() => {
     const policy = this.policy();
@@ -110,13 +116,18 @@ export class SecurityPolicyPage {
         ? { sustainedLimits: this.sustained() }
         : {}),
       ...(policy !== null && this.mcp() !== policy.mcpTokens ? { mcpTokens: this.mcp() } : {}),
+      ...(policy !== null && this.partner() !== policy.partnerApi
+        ? { partnerApi: this.partner() }
+        : {}),
     };
   });
   protected readonly dirty = computed(() => Object.keys(this.change()).length > 0);
-  /** Whether the change turns on a refusal (that is what asks for confirmation). */
+  /** Whether the change turns on a refusal or switches the integrators off (that is what asks for confirmation). */
   private readonly restricts = computed(
     () =>
-      this.change().nonBrowserRequests === 'block' || this.change().sustainedLimits === 'enforce',
+      this.change().nonBrowserRequests === 'block' ||
+      this.change().sustainedLimits === 'enforce' ||
+      this.change().partnerApi === 'disabled',
   );
 
   protected readonly confirmOpen = signal(false);
@@ -138,6 +149,9 @@ export class SecurityPolicyPage {
         : null,
       this.change().sustainedLimits === 'enforce'
         ? this.i18n.t('SECURITY_POLICY.CONFIRM.LIMITS')
+        : null,
+      this.change().partnerApi === 'disabled'
+        ? this.i18n.t('SECURITY_POLICY.CONFIRM.PARTNER')
         : null,
       this.i18n.t('SECURITY_POLICY.CONFIRM.LOGGED'),
     ]

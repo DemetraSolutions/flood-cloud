@@ -5,6 +5,7 @@ import {
   emptyLine,
   firstDuplicate,
   instantOf,
+  lineQuantity,
   lineValue,
   lineValueWithTax,
   LineModel,
@@ -16,7 +17,10 @@ import {
   tooPrecise,
   totals,
   withoutLine,
+  withTracked,
 } from './movement-model';
+
+import { initialPart, NO_TRACKED, TrackedPart } from './tracking.types';
 
 const line = (key: number, overrides: Partial<LineModel> = {}): LineModel => ({ ...emptyLine(key), ...overrides });
 
@@ -129,5 +133,39 @@ describe('line list edits', () => {
 
   it('removes a line', () => {
     expect(withoutLine([line(1), line(2)], 0).map((l) => l.key)).toEqual([2]);
+  });
+});
+
+describe('tracked lines', () => {
+  const serials: TrackedPart = { ...initialPart('load', 'serial'), serials: ['a', 'b', 'c'] };
+  const lots: TrackedPart = { ...initialPart('load', 'lot'), lots: [{ lotId: 'l', quantity: '1,5' }] };
+
+  it('takes the quantity from the typed text, or from the lots and serial numbers', () => {
+    expect(lineQuantity(line(1, { quantity: '2' }))).toBe(2);
+    expect(lineQuantity(line(1, { quantity: 'x' }))).toBeNull();
+    expect(lineQuantity(line(1, { quantity: '9', tracked: serials }))).toBe(3);
+    expect(lineQuantity(line(1, { quantity: '9', tracked: lots }))).toBe(1.5);
+    expect(lineQuantity(line(1, { quantity: '9', tracked: { ...lots, mode: 'auto' } }))).toBe(9);
+  });
+
+  it('values and totals use the derived quantity', () => {
+    const tracked = line(1, { price: '2', tax: '10', tracked: serials });
+    expect(lineValue(tracked)).toBe(6);
+    expect(lineValueWithTax(tracked)).toBeCloseTo(6.6);
+    expect(totals([tracked, line(2, { quantity: '1' })]).quantity).toBe(4);
+  });
+
+  it('sends the lots or serial numbers with the quantity of the line', () => {
+    expect(stockLineBody(line(1, { productId: 'p', tracked: serials }), false, '')).toEqual({ productId: 'p', quantity: 3, serials: ['a', 'b', 'c'] });
+    expect(stockLineBody(line(1, { productId: 'p', tracked: lots }), false, '', 'unload')).toEqual({ productId: 'p', quantity: 1.5, lots: [{ lotId: 'l', quantity: 1.5 }] });
+    expect(stockLineBody(line(1, { productId: 'p', quantity: '2' }), false, '')).toEqual({ productId: 'p', quantity: 2 });
+  });
+
+  it('replaces the lots of one line only, and clears them when the product changes', () => {
+    const lines = [line(1), line(2)];
+    const next = withTracked(lines, 1, serials);
+    expect(next[0].tracked).toBe(NO_TRACKED);
+    expect(next[1].tracked).toBe(serials);
+    expect(pickProduct(next, 1, { value: 'p', label: 'P' })[1].tracked).toBe(NO_TRACKED);
   });
 });

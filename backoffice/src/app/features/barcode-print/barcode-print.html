@@ -46,6 +46,15 @@
     <p class="format">{{ 'BARCODE_PRINT.FORMAT' | t: { width: format().width, height: format().height } }}</p>
   </section>
 
+  @if (lotProblem(); as problem) {
+    <section class="problem glass-panel no-print" role="alert">
+      <p>{{ problem }}</p>
+      @if (kind() === 'lot-gs1') {
+        <a [routerLink]="internalLabelUrl()">{{ 'BARCODE_PRINT.USE_INTERNAL' | t }}</a>
+      }
+    </section>
+  }
+
   @if (ready()) {
     <section aria-labelledby="barcode-preview">
       <h2 id="barcode-preview" class="no-print">{{ 'BARCODE_PRINT.PREVIEW' | t }}</h2>
@@ -55,8 +64,11 @@
             [class.extra]="sheet > 0"
             [kind]="kind()"
             [code]="value()"
+            [elements]="elements()"
+            [width]="format().width"
             [name]="name()"
             [price]="chosen()?.amount ?? null"
+            [detail]="detail()"
           />
         }
       </div>

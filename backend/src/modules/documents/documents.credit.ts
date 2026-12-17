@@ -24,6 +24,8 @@ export const CREDIT_NOTE_TYPE = 'TD04';
 export interface CreditChoice {
   readonly index: number;
   readonly quantity: number;
+  /** The serial numbers of the line that come back with this credit note (step LT3); absent for a line that has none. */
+  readonly serials?: readonly string[];
 }
 
 /** What a total credit note copies of its invoice as it was stored, so that it equals the invoice to the cent whatever the rounding of the engine: the records and the totals (with the discount or surcharge on the whole document, a percentage or an amount). */
@@ -147,7 +149,7 @@ function amountAdjustmentOf(invoice: Document): DocumentAdjustment | null {
  * @returns The lines, or the problems of the request: `fromDocumentId` `records` (the invoice has a line that cannot be copied, or none that sold something) or `adjustment` (its discount on the whole cannot be reproduced: no type, or no total to copy); `creditLines.N.index` `incorrect`
  * (not a line the invoice sold) and `creditLines.N.qt` `exceedsInvoiced` (of the other sign, or more than the invoice sold).
  */
-export function creditLinesOf(invoice: Document, selection: readonly CreditLine[] | undefined, language: string): CreditLines {
+export function creditLinesOf(invoice: Document, selection: readonly CreditLine[] | undefined, language: string, previous: readonly Document[] = []): CreditLines {
   const records = listOf(invoice['records']);
   const copied = copiedLinesOfDeliveries([invoice], language);
   // A discount on the whole saved as an amount is not one the deferred invoice can copy, but a credit note can: it is judged below.
@@ -156,8 +158,9 @@ export function creditLinesOf(invoice: Document, selection: readonly CreditLine[
     return { lines: [], adjustment: null, mirror: null, chosen: [], problems: blocking.map((problem) => ({ field: 'fromDocumentId', issue: problem.issue })) };
   }
   // What the electronic invoice reads of a line besides its price (a summary invoice cites the receipts in it) goes with the line.
-  const sold = copied.lines.map((line, index): CopiedLine => ({ ...line, xml: Object.keys(recordOf(records[index]?.['XML'])).length === 0 ? null : recordOf(records[index]?.['XML']) }));
-  const picks: CreditChoice[] = selection === undefined ? sold.flatMap((line, index) => (line.quantity !== 0 ? [{ index, quantity: line.quantity }] : [])) : selection.map((line) => ({ index: line.index, quantity: line.qt }));
+  const sold = copied.lines.map((line, index): CopiedLine => ({ ...line, xml: Object.keys(recordOf(records[index]?.['XML'])).length === 0 ? null : recordOf(records[index]?.['XML']), ...trackedOfRecord(records[index]) }));
+  const picks: CreditChoice[] = selection === undefined ? sold.flatMap((line, index) => (line.quantity !== 0 ? [{ index, quantity: line.quantity }] : [])) : selection.map((line) => ({ index: line.index, quantity: line.qt, ...(line.serials === undefined ? {} : { serials: line.serials }) }));
+  const credited = creditedSerialsOf(previous);
   const problems: CalcProblem[] = [];
   if (picks.length === 0) {
     problems.push({ field: 'fromDocumentId', issue: 'records' });
@@ -168,6 +171,14 @@ export function creditLinesOf(invoice: Document, selection: readonly CreditLine[
       problems.push({ field: `creditLines.${String(position)}.index`, issue: 'incorrect' });
     } else if (Math.sign(pick.quantity) !== Math.sign(line.quantity) || Math.abs(pick.quantity) > Math.abs(line.quantity)) {
       problems.push({ field: `creditLines.${String(position)}.qt`, issue: 'exceedsInvoiced' });
+    } else if (pick.serials !== undefined) {
+      const left = new Set((line.serials ?? []).filter((serial) => credited.get(pick.index)?.has(serial) !== true));
+      const units = serialUnitsOf(records[pick.index], pick.quantity);
+      if (pick.serials.some((serial) => !left.has(serial))) {
+        problems.push({ field: `creditLines.${String(position)}.serials`, issue: 'serialsNotInLine' });
+      } else if (pick.serials.length !== units) {
+        problems.push({ field: `creditLines.${String(position)}.serials`, issue: 'serialQuantity' });
+      }
     }
   });
   const mirrored = selection === undefined ? totalsOf(invoice) : null;
@@ -179,13 +190,55 @@ export function creditLinesOf(invoice: Document, selection: readonly CreditLine[
   if (problems.length > 0) {
     return { lines: [], adjustment: null, mirror: null, chosen: [], problems };
   }
+  const result = picks.map((pick) => pickedLine(sold[pick.index]!, pick.quantity, pick.serials, credited.get(pick.index), serialUnitsOf(records[pick.index], pick.quantity)));
   return {
-    lines: picks.map((pick) => ({ ...sold[pick.index]!, quantity: pick.quantity })),
+    lines: result,
     adjustment: mirrored === null ? adjustment : null,
     mirror: mirrored === null ? null : { records: picks.map((pick) => records[pick.index]!), totals: mirrored },
-    chosen: picks,
+    chosen: picks.map((pick, position) => ({ ...pick, ...(result[position]!.serials === undefined ? {} : { serials: result[position]!.serials }) })),
     problems: [],
   };
+}
+
+/** The lot and the serial numbers an invoice line kept (step LT3), as a credit note copies them: the lot as it was (an id or a code), the numbers as texts. */
+function trackedOfRecord(record: Document | undefined): Pick<CopiedLine, 'lot' | 'serials'> {
+  const lot = recordOf(record?.['lot']);
+  const id = lot['id'] instanceof ObjectId ? lot['id'] : null;
+  const code = typeof lot['code'] === 'string' ? lot['code'] : null;
+  const serials = (Array.isArray(record?.['serials']) ? (record['serials'] as unknown[]) : []).filter((serial): serial is string => typeof serial === 'string');
+  return { ...(id === null && code === null && lot['resolvedId'] === undefined ? {} : { lot: { id, code, expiry: lot['expiry'] instanceof Date ? lot['expiry'] : null, ...(lot['resolvedId'] instanceof ObjectId ? { resolvedId: lot['resolvedId'] } : lot['resolvedId'] === null ? { resolvedId: null } : {}) } }), ...(serials.length === 0 ? {} : { serials }) };
+}
+
+/** The serial numbers the credit notes already made took back, by position of the line of the invoice. */
+function creditedSerialsOf(notes: readonly Document[]): Map<number, Set<string>> {
+  const taken = new Map<number, Set<string>>();
+  for (const note of notes) {
+    for (const line of listOf(recordOf(recordOf(note['floodCloud'])['credit'])['lines'])) {
+      const index = numberOrNull(line['index']);
+      if (index !== null && Array.isArray(line['serials'])) {
+        const set = taken.get(index) ?? new Set<string>();
+        (line['serials'] as unknown[]).forEach((serial) => typeof serial === 'string' && set.add(serial));
+        taken.set(index, set);
+      }
+    }
+  }
+  return taken;
+}
+
+/** How many serial numbers a quantity of a line stands for: the quantity over the ratio the sale kept for the line (sale units over load units), rounded to six decimals. */
+function serialUnitsOf(record: Document | undefined, quantity: number): number {
+  const ratio = typeof record?.['serialRatio'] === 'number' && record['serialRatio'] > 0 ? record['serialRatio'] : 1;
+  return Math.round((Math.abs(quantity) / ratio) * 1e6) / 1e6;
+}
+
+/**
+ * The line a credit note takes back for the quantity it credits. Its serial numbers are the ones named (checked by the caller) or else the ones the line still has, that is, those of the invoice that no earlier credit note took back: all of them for the whole line, the first ones (as many as the units credited) for a part.
+ */
+function pickedLine(line: CopiedLine, quantity: number, named: readonly string[] | undefined, taken: ReadonlySet<string> | undefined, units: number): CopiedLine {
+  const { serials, ...rest } = line;
+  const left = (serials ?? []).filter((serial) => taken?.has(serial) !== true);
+  const chosen = named ?? (Math.abs(quantity) >= Math.abs(line.quantity) ? left : left.slice(0, Math.floor(units)));
+  return { ...rest, quantity, ...(chosen.length === 0 ? {} : { serials: chosen }) };
 }
 
 /**

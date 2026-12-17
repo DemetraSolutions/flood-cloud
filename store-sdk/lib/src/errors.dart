@@ -1,21 +1,27 @@
 /// Typed errors of the Flood Cloud store API (`doc/Store-API.md` §1 and §5).
 library;
 
+import 'gs1.dart';
+import 'tracking.dart';
+
 /// One entry of the `details` array of an error response (`422` and `409`).
 ///
 /// The cloud names the field and the kind of problem, never the value.
 final class StoreErrorDetail {
   /// Creates a detail.
-  const StoreErrorDetail({this.field, this.issue});
+  const StoreErrorDetail({this.field, this.issue, this.ai});
 
   /// Reads a detail from the decoded JSON of an error response; a value of an
   /// unexpected type is `null`.
   factory StoreErrorDetail.fromJson(Map<String, Object?> json) {
     final field = json['field'];
     final issue = json['issue'];
+    final meta = json['meta'];
+    final ai = meta is Map<String, Object?> ? meta['ai'] : null;
     return StoreErrorDetail(
       field: field is String ? field : null,
       issue: issue is String ? issue : null,
+      ai: ai is String ? ai : null,
     );
   }
 
@@ -24,6 +30,9 @@ final class StoreErrorDetail {
 
   /// Kind of problem, for example `required`, `unknown` or `eventsExpired`.
   final String? issue;
+
+  /// The GS1 application identifier a `gs1…` issue is about (`meta.ai`).
+  final String? ai;
 
   @override
   String toString() => 'StoreErrorDetail($field: $issue)';
@@ -263,6 +272,43 @@ final class StoreValidationException extends StoreApiException {
     super.details,
     super.retryAfter,
   });
+
+  static final Set<String> _gs1Issues = {
+    for (final code in Gs1ErrorCode.values) code.name,
+  };
+
+  StoreErrorDetail? get _gs1Detail {
+    for (final detail in details) {
+      if (detail.field == 'code' && _gs1Issues.contains(detail.issue)) {
+        return detail;
+      }
+    }
+    return null;
+  }
+
+  /// The GS1 problem of a scan whose `code` looked like GS1 but cannot be read,
+  /// or `null` for any other `422`.
+  Gs1ErrorCode? get gs1Issue {
+    final issue = _gs1Detail?.issue;
+    return issue == null ? null : Gs1ErrorCode.values.byName(issue);
+  }
+
+  /// The application identifier [gs1Issue] is about (`gs1Unsupported` and the
+  /// element checks), or `null`.
+  String? get gs1Ai => _gs1Detail?.ai;
+
+  /// The first issue of [details] that is one of [StoreTrackingIssues]
+  /// (`notLotTracked`, `notSerialTracked`, `serialsRequired`, `serialQuantity`,
+  /// `serialsNotInLine`, `tooManySerials`), or `null`.
+  String? get trackingIssue {
+    for (final detail in details) {
+      final issue = detail.issue;
+      if (issue != null && StoreTrackingIssues.values.contains(issue)) {
+        return issue;
+      }
+    }
+    return null;
+  }
 }
 
 /// `429`: too many requests; wait [retryAfter] and send the same call again.

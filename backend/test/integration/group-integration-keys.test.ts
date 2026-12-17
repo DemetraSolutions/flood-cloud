@@ -10,6 +10,7 @@ import type { ManagedGroupsRepository } from '../../src/modules/groups/groups.re
 import { createGroupsService } from '../../src/modules/groups/groups.service.ts';
 import type { GroupsServiceDeps } from '../../src/modules/groups/groups.service.ts';
 import { INERT_INTEGRATION_KEY, INERT_INTEGRATION_VARIANT_KEY } from '../../src/shared/legacy-write/inert-integration.ts';
+import { idleStockTracking } from '../helpers/stock-tracking.ts';
 import { memoryActivityLog } from '../helpers/activity.ts';
 import { memoryLogger } from '../helpers/app.ts';
 import { openTestDatabases } from '../helpers/mongo.ts';
@@ -186,6 +187,7 @@ describe('a generated key that loses the race', () => {
     users: { findIdsOfGroup: () => Promise.resolve([]), clearLegacyTokensOfMany: () => Promise.resolve(0) },
     sessions: { revokeAllOfUsers: () => Promise.resolve(0) },
     mcpTokens: { revokeAllOfUsers: () => Promise.resolve(0) },
+    stockTracking: idleStockTracking,
     activityLog: memoryActivityLog(),
     logger: memoryLogger().logger,
     transaction: (work) => work(undefined as never),
@@ -471,6 +473,7 @@ describe('GET /v1/groups/{groupId}/integrations/{provider}/key', () => {
       users: { findIdsOfGroup: () => Promise.resolve([]), clearLegacyTokensOfMany: () => Promise.resolve(0) },
       sessions: { revokeAllOfUsers: () => Promise.resolve(0) },
       mcpTokens: { revokeAllOfUsers: () => Promise.resolve(0) },
+      stockTracking: idleStockTracking,
       activityLog: { ...memoryActivityLog(), record: () => Promise.reject(new Error('log down')) },
       logger: memoryLogger().logger,
       transaction: (work) => work(undefined as never),
@@ -490,6 +493,7 @@ describe('GET /v1/groups/{groupId}/integrations/{provider}/key', () => {
       users: { findIdsOfGroup: () => Promise.resolve([]), clearLegacyTokensOfMany: () => Promise.resolve(0) },
       sessions: { revokeAllOfUsers: () => Promise.resolve(0) },
       mcpTokens: { revokeAllOfUsers: () => Promise.resolve(0) },
+      stockTracking: idleStockTracking,
       activityLog: log,
       logger: memoryLogger().logger,
       transaction: (work) => work(undefined as never),

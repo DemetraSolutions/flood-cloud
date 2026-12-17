@@ -46,6 +46,8 @@ export interface InventoryConfirmation {
   /** The products left out (stock that is not a number, or out of the perimeter). */
   readonly skipped: number;
   readonly finishedAt: string | null;
+  /** What the confirmation could not write as counted and put with no lot instead, by reason and how many times (absent when none). */
+  readonly anomalies?: Readonly<Record<string, number>>;
   /** Failed attempts in a row of the background work. */
   readonly failures: number;
   readonly error: { readonly code: string } | null;
@@ -84,6 +86,29 @@ export interface ConfirmationOutcome extends VersionedSession {
   readonly finished: boolean;
 }
 
+/** A lot of a line or of a difference: what the storage held, what was counted and the difference (D-42). */
+export interface LotCountView {
+  /** `null` for a lot the confirmation creates. */
+  readonly lotId: string | null;
+  readonly code: string;
+  /** `YYYY-MM-DD` or `null`. */
+  readonly expiry: string | null;
+  /** Absent in a blind count. */
+  readonly expected?: number | null;
+  /** `null` when the product was counted by its total alone or not counted. */
+  readonly counted: number | null;
+  readonly difference?: number | null;
+}
+
+/** What a line or a difference of a tracked product shows besides its total: the lots and the part with no lot, or the serial numbers. */
+export interface TrackedCountView {
+  readonly tracking: 'lot' | 'lotExpiry' | 'serial';
+  readonly lots?: readonly LotCountView[];
+  readonly unassigned?: { readonly expected?: number | null; readonly counted: number | null; readonly difference?: number | null };
+  /** `missing` (in stock, not counted) and `extra` (counted, not in stock) are absent in a blind count. */
+  readonly serials?: { readonly expectedCount?: number | null; readonly counted: readonly string[] | null; readonly missing?: readonly string[] | null; readonly extra?: readonly string[] | null };
+}
+
 /** A product of the perimeter as a line of the count. */
 export interface InventoryLine {
   readonly productId: string;
@@ -100,6 +125,8 @@ export interface InventoryLine {
   readonly currentStock?: number | null;
   /** Only in a confirmed session (also a blind one): the difference applied, frozen; `null` when there is none to show. */
   readonly difference?: number | null;
+  /** Only for a product tracked by lot or serial number (a group with `stockTracking`). */
+  readonly tracked?: TrackedCountView;
 }
 
 /** A counted product whose count is not the stock. */
@@ -115,12 +142,20 @@ export interface InventoryDifference {
   readonly currentStock: number | null;
   readonly difference: number | null;
   readonly value: number | null;
+  readonly tracked?: TrackedCountView;
 }
 
 /** One count to save: `null` takes the count away. */
 export interface CountEntry {
   readonly productId: string;
-  readonly countedQuantity: number | null;
+  /** Absent when the lots say it (the server adds them up). */
+  readonly countedQuantity?: number | null;
+  /** A product with lots: the lots counted (existing, or a new one the confirmation creates), the others count zero. */
+  readonly lots?: readonly ({ readonly lotId: string; readonly countedQuantity: number } | { readonly newLot: { readonly code: string; readonly expiry?: string }; readonly countedQuantity: number })[];
+  /** What was counted with no lot. */
+  readonly unassigned?: number;
+  /** A product with serial numbers: the numbers counted. */
+  readonly serials?: readonly string[];
 }
 
 /** What `PUT …/counts` answers. */

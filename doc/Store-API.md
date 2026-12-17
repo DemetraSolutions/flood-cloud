@@ -2,7 +2,7 @@
 
 Documento per chi sviluppa il **server di punto vendita**: descrive solo le chiamate che il server di negozio può fare al cloud con la propria **chiave di negozio**. Si aggiorna a ogni passo che apre una nuova chiamata al negozio (registro in fondo).
 
-- **Stato:** attivazione, contesto, configurazione completa di gruppo, azienda e punto vendita, paesi e province, utenti del punto vendita, catalogo del punto vendita (lettura di prodotti, categorie, reparti, marche e gruppi di attributi; scrittura di prodotti, categorie e marche), contatti, gruppi di contatti e carte fedeltà avanzate (§4.10: lettura e scrittura, senza eliminazioni), vendite (§4.11: creazione idempotente, rettifica, resi, annullo, eliminazione dei preventivi e letture del proprio punto vendita), stato dei tavoli (§4.12: salvataggio, ripristino e cancellazione del conto aperto di un tavolo), ordini delle integrazioni (§4.16: lettura, creazione o sostituzione, presa in carico ed eliminazione degli ordini del proprio punto vendita).
+- **Stato:** attivazione, contesto, configurazione completa di gruppo, azienda e punto vendita, paesi e province, utenti del punto vendita, catalogo del punto vendita (lettura di prodotti, categorie, reparti, marche e gruppi di attributi; scrittura di prodotti, categorie e marche), contatti, gruppi di contatti e carte fedeltà avanzate (§4.10: lettura e scrittura, senza eliminazioni), vendite (§4.11: creazione idempotente, rettifica, resi, annullo, eliminazione dei preventivi e letture del proprio punto vendita), stato dei tavoli (§4.12: salvataggio, ripristino e cancellazione del conto aperto di un tavolo), ordini delle integrazioni (§4.16: lettura, creazione o sostituzione, presa in carico ed eliminazione degli ordini del proprio punto vendita), QR dei tavoli (§4.19: chiave dei soli QR variabili calcolati dalla cassa, URL dei QR fissi), pagamenti dei tavoli (§4.20: capacità, lettura ed esito dei pagamenti degli integratori di piattaforma).
 - **Libreria Dart:** chi scrive il server di negozio in Dart può usare il pacchetto `flood_store_sdk` (cartella `store-sdk/` del repository, dipendenza git al tag `store-sdk-vX.Y.Z`). Gestisce attivazione, contesto, configurazione di gruppo, azienda e punto vendita, paesi e utenti con le letture condizionate dei §4.3–4.8, catalogo con letture e scritture (§4.9), contatti, gruppi di contatti e carte fedeltà (§4.10), vendite (§4.11), stato dei tavoli con la coda ordinata e il ripristino completo (§4.12), note di credito (§4.13), chiusure, turni di cassa e turni di lavoro (§4.14), magazzino in sola lettura (§4.15: giacenze e movimenti; le scritture manuali non sono nella libreria), eventi in tempo reale con le regole del §4.18, ordini (§4.16) e prenotazioni (§4.17); le altre aree arriveranno nei prossimi rilasci. Questo documento resta il contratto: la libreria lo segue, e si può sempre chiamare il cloud direttamente.
 - **Non è qui:** le API del backoffice (`doc/API.md`) e le API pubbliche per gli integratori (`doc/Public-API.md`).
 
@@ -361,6 +361,7 @@ I gruppi di attributi sono **di sola lettura** per il negozio: li scrivono solo 
       "favorite": false, "generic": false, "toCheck": false, "noDiscount": false,
       "brandId": null, "categoryIds": ["665f…"], "attributeIds": [], "position": null, "productionValue": null,
       "availability": { "pos": true, "warehouse": true },
+      "tracking": "none",
       "integrations": { "floodOrders": false, "yellgo": false, "leggimenu": false },
       "validFrom": null, "validTo": null,
       "loadUnit": "pz", "unloadUnit": "pz", "conversionRatio": 1,
@@ -385,6 +386,9 @@ I gruppi di attributi sono **di sola lettura** per il negozio: li scrivono solo 
   "page": { "limit": 1, "next": "eyJ2ZXIiOjEs…" }
 }
 ```
+
+`tracking` (dal passo LT1) è `none`, `lot`, `lotExpiry` o `serial`: come il prodotto è tracciato per lotti, scadenze o matricole (`none` se non lo è). Il negozio lo legge soltanto: non lo scrive (il corpo di scrittura della chiave di negozio non lo accetta) e `barcodes` non contiene mai i barcode dei lotti.
+
 `stock` ha come chiavi l'id del **proprio** punto vendita e, sotto, gli id dei depositi. I campi `requiredModifierIds`, `modifierIds`, `excludedModifierIds` e `modifierCategoryIds` ci sono se il gruppo ha le varianti.
 
 **Esempio — una categoria** (`GET /v1/store-context/catalog/categories`):
@@ -472,6 +476,44 @@ L'operatore è **dichiarato dal negozio, non autenticato dal cloud**: il cloud n
 
 L'aggiornamento con `updatedSince` **non** segnala: una voce che esce dal perimetro del punto vendita (per esempio il suo punto vendita è tolto dalla disponibilità) e una **categoria eliminata**. Non compaiono più né in elenco né come cestinate. Per toglierle dalla propria copia serve la **rilettura completa periodica** (ricostruire l'elenco e scartare gli id non più presenti).
 
+
+#### Lotti, matricole e scansione (passo LT6) — `…/catalog/products/{productId}/lots`, `…/serials`, `…/catalog/scan`
+
+Tre letture per le casse dei gruppi che tracciano lotti, scadenze e matricole (D-42). Sono **solo letture**: i carichi di prodotti tracciati si fanno dal backoffice (§4.15). Valgono per il **proprio** punto vendita (quello della chiave: mai un parametro) e **non mostrano mai** giacenze o matricole di altri punti vendita. Richiedono le funzioni `warehouse` **e** `stockTracking` del gruppo (altrimenti `403 FEATURE_DISABLED`, controllato **prima** della validazione della query), contano solo nel limite generale della chiave (§5) e non aprono nulla di ciò che il backoffice espone con i permessi di un utente. Il prodotto segue la stessa visibilità del dettaglio del catalogo (§4.9): un prodotto che non esiste, è di un altro gruppo o non è per il proprio punto vendita è `404`.
+
+| Chiamata | Query | Risposta |
+|---|---|---|
+| `GET /v1/store-context/catalog/products/{productId}/lots` | `includeEmpty` (`true`/`false`, predefinito `false`) | `200` `{ "data": [lotto…], "unassigned": [slot…] }` |
+| `GET /v1/store-context/catalog/products/{productId}/serials` | `number` (matricola esatta, 1–64 caratteri, normalizzata NFC) | `200` `{ "data": [matricola…] }` |
+| `GET /v1/store-context/catalog/scan` | `code` (obbligatorio, 1–256 caratteri) | `200` `{ "data": <esito della scansione> }` |
+
+**Lotti.** Solo per un prodotto con `tracking` `lot` o `lotExpiry` (altrimenti `422` `VALIDATION_ERROR` con `details: [{ "field": "productId", "issue": "notLotTracked" }]`). Ordine di consumo: per `lotExpiry` scadenza crescente (i lotti senza scadenza in fondo), per `lot` ingresso più vecchio per primo. Senza `includeEmpty=true` si elencano solo i lotti con giacenza diversa da zero in almeno un deposito del punto vendita. Con `includeEmpty=true` si elencano anche i lotti che hanno giacenza solo in altri punti vendita (di essi si vedono codice e scadenza, mai le quantità).
+```
+GET /v1/store-context/catalog/products/665f…/lots
+200 { "data": [
+  { "id": "665f…", "code": "OLD", "expiry": "2020-01-01", "expired": true, "barcode": null,
+    "stock": [ { "storageId": "665f…", "quantity": 3 } ] },
+  { "id": "665f…", "code": "A-1", "expiry": "2099-01-01", "expired": false, "barcode": "LTLATER",
+    "stock": [ { "storageId": "665f…", "quantity": 5 }, { "storageId": "665f…", "quantity": 1 } ] } ],
+  "unassigned": [ { "storageId": "665f…", "quantity": 2 } ] }
+```
+`expiry` è `YYYY-MM-DD` o `null`; `expired` è `true` se la scadenza è **prima di oggi** (il giorno di `Europe/Rome`, come i report dei lotti del backoffice) e dice solo come stanno le cose: **il cloud non rifiuta mai una vendita per un lotto scaduto**, decide la cassa. `barcode` è il codice a barre del lotto (etichetta) o `null`. `stock` elenca i depositi **del proprio punto vendita** che hanno giacenza nel lotto (in unità di carico, può essere negativa dove la giacenza è scesa sotto ciò che i lotti contengono), vuoto per un lotto elencato con `includeEmpty`. `unassigned` è la parte di giacenza di ogni deposito che non appartiene ad alcun lotto (totale meno lotti), solo dove è diversa da zero. Come per il backoffice, `unassigned` è **fratello** di `data`, non un lotto.
+
+**Matricole in giacenza.** Solo per un prodotto con `tracking` `serial` (altrimenti `422` con `{ "field": "productId", "issue": "notSerialTracked" }`). Le matricole presenti nei depositi del proprio punto vendita, ordinate per numero, al più 300 (il massimo di un prodotto); `number` tiene quella uguale (maiuscole e minuscole distinte).
+```
+200 { "data": [ { "number": "SN-001", "storageId": "665f…", "insertDate": "2026-01-02T00:00:00.000Z" } ] }
+```
+`insertDate` è l'istante di ingresso nel deposito (ISO 8601), `null` se non noto.
+
+**Scansione.** Risolve ciò che legge lo scanner con la **stessa risoluzione del backoffice** (`GET /v1/groups/{groupId}/products/scan`, `doc/API.md`: stesso lettore GS1, stessi campi e stessi codici d'errore `422` `code` / `gs1Malformed`, `gs1Unsupported`, `gs1Duplicate`, `gs1Length`, `gs1Charset`, `gs1CheckDigit`, `gs1Date`, con l'AI in `meta`). Il prodotto è cercato tra quelli del proprio catalogo (§4.9); un codice di nessun prodotto, o di un prodotto che il punto vendita non raggiunge, è un esito normale `product: null`, mai `404`. Il nome del prodotto è nella prima lingua del gruppo. `serialInStock` (`{ "placeId", "storageId" }` oppure `null`) c'è solo per un prodotto con matricole e **solo se la matricola è in giacenza nel proprio punto vendita** (`placeId` è sempre il proprio); una matricola di un altro punto vendita dà `null`, come una non in giacenza. Il negozio non ha una matrice di permessi: il permesso di lettura del magazzino che il backoffice chiede a un utente è qui la funzione `warehouse` del gruppo, la stessa che apre `GET …/warehouse/stock` (§4.15). Il codice di un lotto GS1 si cerca tra i lotti del prodotto senza distinguere maiuscole e minuscole; per un lotto sconosciuto c'è `lotUnknown: true` e la cassa lo invia comunque nella riga di vendita con il solo `code` (il cloud lo mette nella giacenza senza lotto con l'anomalia `lotUnknown`).
+```
+GET /v1/store-context/catalog/scan?code=(01)09501101530003(10)A-1(21)SN-001
+200 { "data": { "kind": "gs1", "product": { "id": "665f…", "code": "P-1", "name": "Prodotto", "tracking": "serial" }, "ambiguous": false,
+  "gs1": { "gtin": "09501101530003", "lot": "A-1", "serial": "SN-001" },
+  "lotIgnored": true, "serial": "SN-001", "serialInStock": { "placeId": "665f…", "storageId": "665f…" } } }
+```
+
+**Il catalogo (§4.9).** Il prodotto letto dal negozio porta già `tracking` (`none`, `lot`, `lotExpiry`, `serial`) e **non** porta mai i codici a barre dei lotti in `barcodes` (si leggono con `lots`, nel campo `barcode` di ogni lotto, e si riconoscono con la scansione: il lotto compare in `lot`).
 
 ### 4.10 Contatti, gruppi di contatti e carte fedeltà avanzate — `/v1/store-context/contacts`, `…/contact-groups`, `…/fidelity-cards`
 
@@ -703,6 +745,15 @@ Nella risposta (e in ogni ripetizione della stessa vendita) `invoice` dice dove 
 - Del cliente c'è **solo l'id** del contatto: per i dati si legge il contatto (§4.10). Le anomalie e il ricalcolo si vedono nel backoffice, qui solo il numero.
 - Le ricerche per `receiptNumber`/`reportNumber` trovano la vendita da rendere o annullare (aggiungere `serialNumber` quando i numeri si ripetono tra più stampanti); `contactId` dà gli ultimi acquisti del cliente. Vale solo il proprio punto vendita, preventivi compresi.
 
+**Lotti e matricole nelle righe (passo LT3).** In un gruppo con `stockTracking` ogni riga di una vendita (e di un reso in scontrino, `qt` negativa) può portare due campi nuovi; in un gruppo senza il tracciamento, o per un prodotto non tracciato, si **scartano senza errore** e la vendita va come prima:
+- `lot`: `{ "id": "665f…" | null, "code": "L-2026-01" | null, "expiry": "2027-01-31" | null }`. La giacenza si scarica dal lotto indicato: vale prima `id`, poi `code` (maiuscole e minuscole indifferenti), poi il lotto del barcode letto (per i prodotti a lotti, il barcode di un lotto lo indica da solo), infine l'assegnazione automatica per scadenza (FEFO) o per ingresso (FIFO). Una riga di reso (`qt` negativa) rimette la merce nello stesso lotto. **Una vendita non è mai rifiutata per un lotto**: un lotto sconosciuto (o di un altro gruppo) manda la quantità alla giacenza senza lotto con l'anomalia `lotUnknown` (`lotMissing` se il lotto del barcode non esiste più); uno scarico che porta un lotto sotto zero lo permette con `lotOverdrawn`. Per i prodotti a lotti il lotto con scadenza (`lotExpiry`) o senza (`lot`) è salvato nella riga; la vendita di un lotto scaduto la decide il POS.
+- `serials`: elenco di matricole (testi di 1–64 caratteri, al più 300, senza ripetizioni, unicode normalizzato). Per un prodotto **con matricole** una riga venduta (`qt` > 0) **deve** portare tante matricole quante le unità vendute: altrimenti la vendita è **rifiutata** con `422` su `products.N.serials` e `issue` `serialsRequired` (mancano) o `serialQuantity` (numero diverso dalla quantità, nell'unità di giacenza; dopo la conversione con il rapporto del prodotto). È l'**unico** rifiuto di una vendita per lotti e matricole; non vale per le righe dei componenti di un menu né per i resi. Una matricola che non è in giacenza, ripetuta o oltre il limite del prodotto non rifiuta nulla: anomalie `serialNotInStock`, `serialDuplicate`, `serialLimitReached`.
+Nelle letture (`GET …/sales`, creazione, ricerche) ogni riga ha `lot` (`{ id, code, expiry }` o `null`) e `serials` (elenco, vuoto se non ce ne sono). Per scegliere il lotto della riga la cassa legge `…/catalog/products/{productId}/lots` e `…/catalog/scan` (§4.9, passo LT6): un lotto scaduto o sconosciuto non fa mai rifiutare la vendita. Nelle letture il reso ha `refunds[].products[].serials`.
+
+Limiti LT3: al massimo 300 matricole per prodotto in una vendita (il resto si scarta con l'anomalia `serialsExcess`, una matricola ripetuta con `serialDuplicate`) e 3000 in tutta la vendita (`422` `products` `tooManySerials`). La riga salva `lot.resolvedId`, il lotto risolto alla vendita. Il reso conta le matricole in unita' di carico. `creditLines[].serials` (facoltativo) sceglie le matricole di una nota di credito parziale (`422` `creditLines.N.serials`: `serialsNotInLine`, `serialQuantity`); quelle gia' restituite da note precedenti sono escluse.
+
+**Reso con matricole.** Nel corpo di `POST …/sales/{saleId}/refunds` ogni elemento di `products` può portare `serials`. Sono **obbligatorie** quando la riga ha ancora più matricole della quantità resa (`422` `products.N.serials` `serialsRequired`); devono essere tra quelle ancora sulla riga (`serialsNotInLine`: non della riga, già rese o ripetute) e in numero uguale alla quantità resa (`serialQuantity`). Se la riga ne ha ancora esattamente quante la quantità resa, si possono omettere: il reso le prende tutte. Le matricole rese tornano in giacenza e si conservano nel reso (`refunds[].products[].serials`); un reso senza matricole non ne restituisce. L'**annullo** non cambia: rimette in giacenza esattamente ciò che la vendita e i resi hanno mosso, lotti e matricole compresi.
+
 #### Rettifica — `PATCH …/sales/{saleId}`
 
 Fusione dei campi mandati (merge patch, `Content-Type: application/json`): `operatorId`, `payments` (gli importi non mandati restano), `customer` (`{ contactId }` o `null` per toglierlo), `fidelityCardCode` (o `null`), `fiscalReceiptInfo` (sostituisce tutto: serve per mandare il numero dello scontrino dopo la vendita) e `lotteryCode`. **Righe e totali non cambiano mai**: si correggono con un reso o un annullo. Una proprietà diversa è `422`; un corpo vuoto è `422`.
@@ -761,6 +812,21 @@ Nessuna delle tre usa `Idempotency-Key`, `If-Match` o `ETag`; il `PUT` non rispo
 #### Identificativo del tavolo (`tableId`)
 
 È l'id del tavolo della configurazione del punto vendita (`table.originalTable.id`): lettere minuscole e cifre, da 1 a 40 caratteri (in produzione 25–32), più, per un **sottotavolo**, il numero dopo un trattino (`<idTavolo>-<n>`, `n` di 1–3 cifre). Espressione: `^[a-z0-9]{1,40}(-[0-9]{1,3})?$`, al più 44 caratteri. Un valore diverso è `422` (`tableId`), controllato **prima** di leggere il corpo. Deve essere **uguale** al `table.originalTable.id` del conto, altrimenti `422` (`checkout.table.originalTable.id` / `incorrect`).
+
+#### Identificativo del conto (`timestampId` e QR variabile)
+
+Il `timestampId` del conto è anche l'**id del conto per il QR variabile** (§4.19): se è un testo `^[A-Za-z0-9_-]{1,64}$` il cloud lo salva come `billId` e il conto può avere un QR variabile; altrimenti il `PUT` **riesce lo stesso** (il tavolo si salva sempre) ma il conto non è riconoscibile da un codice e la cassa non deve mostrare alcun QR per quel conto. Non cambia nulla per i conti già salvati.
+
+#### Conto leggibile dagli integratori (passo PG3)
+
+Dal passo PG3 un integratore di piattaforma (per esempio il pagamento al tavolo con Flood Pay) **legge il conto aperto** che hai salvato con questo `PUT`. Non cambia nulla nelle chiamate e nelle risposte del negozio: la **revisione** del conto (`floodCloud.rev`, un contatore che il cloud aumenta di uno a ogni `PUT` che scrive, da 1 alla prima scrittura del tavolo) è **interna**, non compare in nessuna risposta né in `GET …/table-states`, e un `PUT` `stale` non la muove. Perché il conto sia leggibile dall'integratore, ricorda che il cloud ne espone solo una parte, calcolata dai dati che mandi:
+- **`timestampId` del conto** canonico (`^[A-Za-z0-9_-]{1,64}$`): senza, il conto risulta «non sincronizzato» e non si mostra né importo né righe.
+- **`timestampId` di ogni riga** canonico (stessa espressione) e **unico** nel conto; le righe di varianti e di menu devono avere `variantParentId` / `menuParentId` che nomina una riga del conto. Una riga senza id valido, un id ripetuto, un padre mancante, un giro di padri, `qt`, `price.taxed` e `price.discount` fuori dai limiti (quantità 0–1 000 000, sconto 0–100) rendono le righe non leggibili: l'integratore vede solo il totale.
+- **`finalTotalCheckout`**: il totale del conto, numero finito (euro). È **il totale che fa fede**: l'integratore lo legge in centesimi; se manca o non è un numero il conto non è leggibile.
+- **`payments[]`** con `amount` (euro) e, per i pagamenti che possono restare in sospeso, `metadata.status`: un pagamento conta come pagato se lo `status` manca o è `completed`. Qualunque pagamento presente toglie all'integratore la possibilità di pagare per righe.
+- **Conto diviso:** `table.subtables`, `separation`, `partition` (o `table.partition.quantity` oltre 1) e `groupsSeparation` dicono al cloud che il conto è diviso: l'integratore non lo paga.
+- **Presenza:** se il server del negozio non è visto da più di 150 secondi il conto non accetta pagamenti.
+Il resto del conto (cliente, operatori, note, metadati, dati dei pagamenti) non esce mai dal cloud verso l'integratore. Un conto salvato con questo `PUT` è l'unico che l'integratore può leggere; un conto rimasto dal sistema precedente risulta «non sincronizzato».
 
 #### Scrittura — `PUT …/table-states/{tableId}`
 
@@ -992,6 +1058,12 @@ Le tre scritture richiedono `Idempotency-Key` (UUID) e `X-Operator-Id`: l'operat
 **Trasferimento.** `POST .../transfers` con `{ "date"?, "from": { "storageId" }, "to": { "storageId" }, "note"?, "lines": [ { "productId", "quantity" } ] }`: i due depositi devono essere **diversi e del proprio punto vendita** (`422` `to.storageId`/`incorrect`). Risposta `{ operation, movements: [scarico, carico], unchanged }`.
 
 **Registro e autore.** Ogni movimento è scritto con l'operatore come utente e `storeKeyId` della chiave; il registro delle attività riceve `warehouseMovement.created` con attore `store` e `operatorId` nei metadati. `author` porta **solo gli id** (`userId`, `storeKeyId`): il nome dell'utente non è mai esposto al negozio.
+
+**Lotti e matricole (passo LT2).** Le route del negozio **non accettano** i campi `lots`, `newLot` e `serials` (chiavi sconosciute `422`): il negozio muove solo i totali e il server assegna i lotti da solo. Per i prodotti tracciati (gruppo con `stockTracking`):
+- il **carico** di un prodotto a lotti è rifiutato: `422` `lines.N.lots` `lotRequired` (il lotto si indica dal backoffice); un prodotto con matricole non si carica né si scarica dal negozio: `422` `lines.N.serials` `serialsRequired`;
+- lo **scarico** di un prodotto a lotti riesce e consuma i lotti per scadenza crescente (`lotExpiry`) o per ingresso più vecchio (`lot`); ciò che i lotti non coprono va alla giacenza senza lotto, che può diventare negativa;
+- la **rettifica** di un prodotto con matricole è `422` `lines.N.serials` `serialsRequired` (il negozio non invia matricole: si corregge dal backoffice); la rettifica degli altri prodotti tracciati e il **trasferimento** seguono le stesse regole automatiche (la rettifica corregge il totale; il trasferimento sposta lotti e parte non assegnata dal deposito di partenza a quello di arrivo, in ordine di scadenza); un prodotto con matricole in un trasferimento è `422` `serialsRequired`.
+La giacenza (`GET …/stock`) resta quella del totale per deposito; le quantità per lotto e le matricole del proprio punto vendita si leggono dalle route del catalogo (§4.9, «Lotti, matricole e scansione», passo LT6). Le righe dei movimenti letti dal negozio restano `product`, `barcode`, `quantity` e `value`: lotto e matricole non vi compaiono.
 
 **Non disponibile al negozio:** annullamento di un movimento, produzione, inventari, azzeramento dei depositi, costi, fornitori, proposte di riordino e caricamento da fattura passiva (route del backoffice: `403` con la chiave di negozio).
 
@@ -1409,7 +1481,7 @@ Il `PUT` sostituisce: si rimandano anche contatto, note e preferenze ricevuti, a
 
 Il cloud tiene per ogni punto vendita un **registro numerato** di ciò che il negozio deve sapere: ordini e prenotazioni in arrivo dalle API pubbliche di Flood, e i loro annulli. Il negozio legge da dove era rimasto, salva, e conferma.
 
-> **Stato:** gli eventi riguardano gli ordini (§4.16) e le prenotazioni dei tavoli (§4.17) delle API pubbliche. Gli ordini e le prenotazioni dei **provider** non generano eventi: per quelli restano §4.16 e §4.17.
+> **Stato:** gli eventi riguardano gli ordini (§4.16) e le prenotazioni dei tavoli (§4.17) delle API pubbliche, i QR dei tavoli (§4.19) e, dal passo PG5, i pagamenti dei tavoli (`tablePayment.held|confirmed|released`, §4.20). Gli ordini e le prenotazioni dei **provider** non generano eventi: per quelli restano §4.16 e §4.17.
 >
 > **Un locale riceve ordini solo dopo che il suo server ha confermato una posizione almeno una volta** (`PUT …/events/position`, anche con `0`): prima, l'integratore riceve un rifiuto.
 
@@ -1436,8 +1508,8 @@ Cache-Control: no-store
 ```
 
 - `seq` parte da 1 e cresce **senza buchi** per ogni punto vendita.
-- `type`: `order.created`, `order.canceled`, `tableReservation.created`, `tableReservation.updated`, `tableReservation.canceled`. **Un tipo sconosciuto si ignora**, facendo comunque avanzare il cursore: ne nasceranno altri.
-- `resource.kind`: `order` o `tableReservation`.
+- `type`: `order.created`, `order.canceled`, `tableReservation.created`, `tableReservation.updated`, `tableReservation.canceled`, `tableQrKey.rotated`, `tableQr.tableRegenerated` (QR dei tavoli, §4.19). **Un tipo sconosciuto si ignora**, facendo comunque avanzare il cursore: ne nasceranno altri.
+- `resource.kind`: `order`, `tableReservation` o `tableQr` (gli eventi dei QR dei tavoli: `resource.id` è l'id del punto vendita e `current` è sempre `null`, §4.19).
 - `current`: la risorsa **com'è al momento della lettura** (un ordine come in §4.16, una prenotazione come in §4.17), non com'era quando l'evento è nato. Un `order.created` letto tardi può quindi mostrare un ordine già annullato. `null` se non esiste più o non è di questo punto vendita.
 - `page.next`: il `seq` (testo) da passare come `after` per continuare; `null` se non c'è altro.
 - Gli eventi si conservano **14 giorni**.
@@ -1562,6 +1634,246 @@ Prima di andare in produzione il server di negozio deve superare queste prove:
 #### Risposte specifiche
 `409` `eventsExpired` (sopra); `413` corpo oltre 1 KB; `415` corpo non JSON; `422` `after` mancante o non valido, `limit` fuori intervallo, parametro o campo non previsto, conferma oltre `last`; `401`, `403 STORE_DISABLED` e `429` come in §5. Solo lo stream ha un limite proprio (10 aperture al minuto); tutte contano nelle 600 richieste al minuto. Queste chiamate non richiedono `X-Operator-Id`.
 
+### 4.19 QR dei tavoli — `/v1/store-context/table-qr`
+
+Il QR sul tavolo (o sul conto) porta il cliente al pagamento con Flood Pay. Il punto vendita lavora in **una** di due modalità, scelta nelle impostazioni del punto vendita (`integrations.floodPay.qrCodePayment.type`, §4.5): `static` o `dynamic`. Le due modalità **non convivono**. Il QR si usa solo se Flood Pay **e** il pagamento con QR sono accesi nello stesso punto vendita.
+
+| Modalità | QR | Chi lo produce |
+|---|---|---|
+| `static` (fisso) | uno per tavolo, sempre lo stesso, stampato dal backoffice | il **cloud** (la cassa può ristamparli con gli URL che riceve; il segreto non esce mai) |
+| `dynamic` (variabile) | uno nuovo a ogni conto aperto: il QR di un conto chiuso non vale per il tavolo riaperto | la **cassa**, anche offline, con la regola sotto |
+
+| Chiamata | Corpo o query | Risposta |
+|---|---|---|
+| `GET /v1/store-context/table-qr` | `roomId`, `limit` 1–200 (predefinito 50), `cursor` (solo in `static`) | `200` (sotto) |
+| `POST /v1/store-context/table-qr/key` | nessun corpo, al più 1 KB; senza `Idempotency-Key` né `X-Operator-Id` | `201` se la chiave è stata creata, `200` se c'era già |
+| altri metodi | — | `405` con `Allow` |
+
+Le risposte sono `Cache-Control: no-store` e **non compresse**. Il punto vendita è sempre quello della chiave. Non serve alcuna funzione del gruppo. Ogni parametro di query non elencato è `422`.
+
+#### Lettura — `GET …/table-qr`
+
+```
+GET /v1/store-context/table-qr
+Authorization: Bearer fc_sk_…
+```
+
+**Modalità `dynamic`, con la chiave** (la cassa la conserva e calcola da sola i codici):
+```
+200 OK
+Cache-Control: no-store
+
+{ "data": { "mode": "dynamic", "keyMissing": false, "kid": "oKGio6Slpqc",
+            "secret": "<32 byte in base64url, 43 caratteri>",
+            "baseUrl": "https://pay.example.com/t" } }
+```
+- `secret` è la chiave **dei soli codici variabili** (`K_dyn`): **32 byte** in base64url (43 caratteri), derivata dal cloud dalla chiave del punto vendita, che **non esce mai dal cloud**. Con `secret` la cassa calcola i codici variabili e nient'altro: **non può** fare i codici fissi né i riferimenti del conto, e dal `secret` non si ricava la chiave del punto vendita. È l'unica risposta che lo contiene; nell'esempio è omesso.
+- `kid`: identificativo pubblico della chiave, 8 byte in base64url.
+- `baseUrl`: l'URL a cui portano i codici, `https`, senza barra finale.
+
+**Modalità `dynamic`, senza chiave:** `{ "data": { "mode": "dynamic", "keyMissing": true, "baseUrl": "…" } }`. Una lettura **non crea mai** la chiave: si chiama `POST …/key` (sotto) e si usa la sua risposta.
+
+**Modalità `static`:** `data.tables` ha gli URL dei QR fissi, già calcolati dal server (mai il segreto), a pagine:
+```
+200 OK
+{ "data": { "mode": "static", "keyMissing": false, "baseUrl": "https://pay.example.com/t",
+            "tables": [ { "roomId": "r1", "roomName": "Sala", "tableId": "t1", "tableName": "Tavolo 1",
+                          "url": "https://pay.example.com/t/AaChoqOkpaan2Alx5vHdjBP4sY8yJ4LeEA" } ] },
+  "page": { "limit": 50, "next": "50" } }
+```
+`page.next` è la posizione (testo) da passare come `cursor`, `null` all'ultima pagina. Senza chiave: `keyMissing: true` e `url: null` (la chiave si crea dal backoffice, non dalla cassa in questa modalità).
+
+**Flood Pay o pagamento con QR spenti:** `{ "data": { "mode": "off" } }`. Nessun codice si produce né si mostra.
+
+#### Creazione della chiave — `POST …/table-qr/key`
+
+Crea la chiave del punto vendita se non c'è (due chiamate insieme ne creano una sola e restituiscono entrambe la stessa) e risponde come la lettura `dynamic` con la chiave: `{ "data": { "mode": "dynamic", "keyMissing": false, "kid": "…", "secret": "…", "baseUrl": "…" } }`, `201` se l'ha creata, `200` se c'era già. Si può chiamare **solo** se il punto vendita è `dynamic` con Flood Pay e pagamento con QR accesi: altrimenti `409 CONFLICT` con `details: [{ "field": "mode", "issue": "incorrect" }]`. La chiave non si sostituisce da qui: la sostituisce il backoffice (rotazione).
+
+#### La regola, passo per passo (modalità `dynamic`)
+
+Con `secret` (i 32 byte decodificati dal campo `secret`: è la chiave dei codici variabili, la cassa non deriva nulla) e `kid` (gli 8 byte decodificati da `kid`):
+
+1. **Campi.** `enc(f₁…fₙ)` è la concatenazione, per ogni campo, di `u16be(lunghezza in byte del suo UTF-8) ‖ UTF-8`: due byte big-endian di lunghezza (al più 65 535) seguiti dai byte del testo, **nessun separatore**. Esempio: `enc("ab", "c")` = `00 02 61 62 00 01 63`.
+2. **Messaggio.** `m = enc("flood-table-qr", "1", "dynamic", kid_b64, tableId, billId)`, dove `kid_b64` è il `kid` **in base64url** (il testo ricevuto in `kid`), `tableId` l'id del tavolo come è nella configurazione (`table.originalTable.id` del conto, §4.12) e `billId` l'id canonico del conto (sotto).
+3. **Tag.** `tag = HMAC-SHA256(secret, m)`, **troncato ai primi 16 byte**: la regola che la cassa calcola è `HMAC(secret, enc("flood-table-qr", "1", "dynamic", kid_b64, tableId, billId))[0..16)`.
+4. **Codice.** `code = base64url(0x01 ‖ kid ‖ tag)`: un byte di versione `0x01`, gli 8 byte del `kid`, i 16 del tag; 25 byte, **34 caratteri** (base64url senza riempimento).
+5. **URL.** `<baseUrl>/<code>`; è ciò che si mette nel QR (testo UTF-8).
+
+**Regole.**
+- Il tag **non contiene** alcuna parte stabile del tavolo: il QR di un conto non rivela né include il QR fisso.
+- **Niente codici per i sottotavoli** (`<idTavolo>-<n>`): il codice è del tavolo, mai di una sua parte.
+- Un `tableId` che non è `^[A-Za-z0-9_-]{1,64}$` non può avere un QR (il cloud non lo riconoscerebbe): non si mostra alcun codice.
+- Il codice **non è un segreto** per chi lo vede (identifica, non autorizza; chi lo fotografa non ottiene più di quello che l'integratore già può): ma il tag non si deve poter prevedere, quindi senza il `secret` (o la chiave del punto vendita, che resta nel cloud) nessuno lo ricalcola.
+
+**`billId` canonico.** È il `timestampId` del conto aperto così come lo salva `PUT …/table-states/{tableId}` (§4.12) e deve essere `^[A-Za-z0-9_-]{1,64}$` (nel POS è una stringa base36: cifre e lettere minuscole, in pratica i millisecondi). Il `PUT` **non** rifiuta un conto con un `timestampId` diverso (la cassa deve sempre poter salvare i suoi tavoli), ma lo salva senza `billId`: **quel conto non ha un QR variabile** e non va mostrato alcun codice. Il cloud confronta con i conti aperti che ha ricevuto con `PUT` (al più 200 per punto vendita, senza sottotavoli): il codice del conto **vale solo dopo che il suo `PUT` è stato salvato**, quindi se il cliente lo legge nei primi secondi la pagina risponde «non trovato» e riprova.
+
+**Vettori di prova.** Il file `backend/test/fixtures/table-qr-vectors.json` contiene i casi che ogni implementazione deve riprodurre (chiave del punto vendita di prova, pubblica: i 32 byte `00 01 02 … 1f`; `kid` = `a0a1a2a3a4a5a6a7`, in base64url `oKGio6Slpqc`). I codici variabili si calcolano con la chiave derivata dalla chiave di prova con `HMAC-SHA256(K, enc("flood-table-qr-dynamic-key", "1"))`, la stessa che il cloud consegna alla cassa nel `secret` (la cassa la riceve già derivata e non la ricalcola). Alcuni:
+
+| Modalità | `tableId` | `gen` / `billId` | Codice |
+|---|---|---|---|
+| dynamic | `t1` | `1700000000000` | `AaChoqOkpaanmCmh4qE90NMCQmgm21cDJA` |
+| dynamic | `t1` | `1700000000001` | `AaChoqOkpaanTIOzZXGDDsyWuuH59z9SjQ` |
+| dynamic | `t2` | `1700000000000` | `AaChoqOkpaanH_oKrNsoNQ5MVSgypALNSg` |
+| dynamic | `Tavolo_è-9` | `42` | `AaChoqOkpaanYmewmCe6ttnY3pPF_AV2XQ` |
+| static (per confronto con gli URL del server) | `t1` | `gen` 0 | `AaChoqOkpaan2Alx5vHdjBP4sY8yJ4LeEA` |
+
+Il tag fisso è `enc("flood-table-qr", "1", "static", kid_b64, tableId, gen)` con `gen` scritto come testo decimale: lo calcola il server (la cassa non lo calcola, riceve gli URL).
+
+#### Obblighi per chi scrive il server di negozio
+
+- **Il `secret` è una credenziale.** Si conserva nel **deposito sicuro del sistema operativo** (Keychain, DPAPI, Android Keystore, libsecret), mai in chiaro su file, database o backup; **mai nei log**, nei crash report o negli strumenti di monitoraggio degli errori; i corpi di queste risposte non si registrano. Alle casse va solo ciò che serve a calcolare i codici, mai la risposta intera. Chi ne entra in possesso può fare i **codici variabili** di quel punto vendita (che comunque servono a un integratore autorizzato) e nient'altro: non i QR fissi né i riferimenti dei conti.
+- **Alla revoca della chiave di negozio** (`401`, §2) si **cancella anche il `secret`**: una nuova attivazione la ricarica con `GET …/table-qr`.
+- **Si rilegge `GET …/table-qr`** a ogni avvio e a ogni evento `tableQrKey.rotated` (§4.18): dopo una rotazione il vecchio `secret` non vale più, i QR dei conti aperti smettono di funzionare e vanno **ricalcolati** con la nuova chiave. Un evento `tableQr.tableRegenerated` riguarda i QR fissi (`static`): si rileggono gli URL.
+- In `dynamic` senza chiave (`keyMissing: true`) si chiama `POST …/key` una volta (idempotente) e si conserva la risposta.
+- Se il punto vendita passa da `dynamic` a `static`, il `secret` **non serve più**: si cancella. Una chiave il cui segreto è stato consegnato a una cassa e che poi si usa in `static` va **sostituita dal backoffice**; il backoffice lo avvisa.
+- **Nessun codice per un conto senza `billId` canonico** né per un sottotavolo; **nessun codice** con `mode: "off"`.
+- **Libreria Dart** `flood_store_sdk` 0.12.0: `client.tableQr` legge lo stato e crea la chiave; `StoreTableQrKey` calcola `dynamicCode` e `dynamicUrl` offline con la stessa regola, usando direttamente il `secret` ricevuto (`K_dyn`) (SHA-256 e HMAC scritti nella libreria) e rifiuta con `StoreTableQrInputException` i `tableId` non canonici, i sottotavoli e i `billId` non canonici. Il segreto resta solo in memoria e non compare in `toString`, errori o log.
+
+#### Eventi e risposte specifiche
+
+Gli eventi `tableQrKey.rotated` e `tableQr.tableRegenerated` (§4.18) hanno `resource.kind` `tableQr`, `resource.id` l'id del punto vendita e `current: null`: non portano segreti né tavoli, dicono solo di rileggere questa chiamata.
+
+`401` e `403 STORE_DISABLED` come ogni chiamata del negozio (§5); `403 FORBIDDEN` a un utente del backoffice; `404 NOT_FOUND` se il punto vendita non esiste più o è nel cestino; `409 CONFLICT` (sopra); `422` parametro non valido o non previsto; `429` per il limite generale; `503 SERVICE_UNAVAILABLE` se il cloud non ha i QR configurati o non riesce ad aprire la chiave (riprova con attesa crescente). Ogni lettura che porta il segreto o gli URL è scritta nel registro del cloud con la chiave di negozio e il `kid`, mai il segreto. La libreria Dart `flood_store_sdk` non ha ancora questa funzione (passo PG6): fino ad allora si implementa la regola sopra.
+
+### 4.20 Pagamenti dei tavoli — `/v1/store-context/table-payments`
+
+Un integratore di piattaforma (per esempio Flood Pay: il cliente legge il QR del tavolo e paga dal telefono) **trattiene** una parte del conto, **incassa** e **conferma** al cloud. Il pagamento è registrato nel cloud, ma **lo applica il server di punto vendita**: al conto del tavolo, e poi lo dice al cloud con l'**esito**. Cinque chiamate, solo con la chiave di negozio (un utente del backoffice: `403 FORBIDDEN`); punto vendita e gruppo sono **sempre quelli della chiave**, mai un parametro. Nessun `X-Operator-Id` (le scritture sono automatiche), nessuna funzione del gruppo richiesta, ogni risposta `Cache-Control: no-store`. **Importi e quantità: centesimi interi** (diversamente dalle vendite, §4.11).
+
+| Chiamata | Corpo o query | Risposta |
+|---|---|---|
+| `GET /v1/store-context/table-payments/capability` | — | `200`, `data` `{ enabled }` |
+| `PUT /v1/store-context/table-payments/capability` | `{ "enabled": true \| false }`, al più 1 KB | `200`, `data` `{ enabled }` |
+| `GET /v1/store-context/table-payments?pending=true` | `pending=true` **obbligatorio**; `limit` 1–**100** (predefinito 100); `cursor` (l'`id` esadecimale con cui è finita la pagina) | `200`, `data` pagamenti in ordine di `id`, `page` `{ limit, next }` |
+| `GET /v1/store-context/table-payments/{id}` | — | `200`, `data` il pagamento |
+| `PUT /v1/store-context/table-payments/{id}/outcome` | `{ "status": "applied" \| "rejected", "reason"? }`, al più 2 KB | `200`, `data` il pagamento con l'esito |
+
+#### Capacità `tablePayments`
+
+Finché il negozio non la dichiara, il cloud dice agli integratori che il locale **non accetta pagamenti** (`notAccepting`): nessuno può trattenere un importo. Il negozio la dichiara quando è pronto a ricevere e applicare i pagamenti, con `PUT …/capability` `{ "enabled": true }`.
+
+- **Idempotente:** ripetere la stessa dichiarazione risponde `200` senza altri effetti. `GET` dice se la **chiave che chiama** l'ha dichiarata.
+- **Legata alla chiave.** La capacità appartiene alla chiave di negozio che l'ha dichiarata: viene **azzerata a ogni attivazione** (anche la prima) e a ogni revoca o sostituzione della chiave. Dopo ogni attivazione il server la **dichiara di nuovo**: una dichiarazione fatta da una chiave che è finita non vale per quella che la sostituisce.
+- **Ritirarla** (`{ "enabled": false }`, per esempio quando l'operatore spegne i pagamenti dal tavolo) **rilascia subito le trattenute ancora vive** del punto vendita, ciascuna con il suo evento `tablePayment.released`, e nessuna nuova trattenuta passa. I pagamenti già **confermati restano** e aspettano l'esito. Se la chiamata rispondesse `503`, la capacità è comunque ritirata: ripeterla rilascia ciò che resta.
+- **Presenza.** Oltre alla capacità, il locale accetta pagamenti solo se il suo server è visto negli ultimi **150 secondi** (le letture degli eventi, §4.18, lo mantengono in linea): altrimenti `placeOffline`.
+- La **revoca** della chiave, la **sostituzione** (nuova attivazione) e il punto vendita finito nel cestino o eliminato chiudono il punto vendita ai pagamenti e rilasciano le trattenute vive; le confermate restano e le legge il server successivo. Un punto vendita solo bloccato (`403 STORE_DISABLED`, §5) non rilascia nulla.
+
+#### Il pagamento
+
+```
+GET /v1/store-context/table-payments/6571a4f3c2b8e90012ab5001
+Authorization: Bearer fc_sk_…
+```
+```
+200 OK
+Cache-Control: no-store
+
+{ "data": {
+    "id": "6571a4f3c2b8e90012ab5001",
+    "status": "confirmed",
+    "integratorName": "Flood Pay",
+    "reference": "pay-2026-000123",
+    "tableId": "12",
+    "billId": "lq3x9k2a",
+    "amountCents": 1000,
+    "tipCents": 100,
+    "lines": [ { "timestampId": "lq3x9k5b", "name": "Spritz", "quantity": 2, "amountCents": 1000 } ],
+    "holdExpiresAt": "2026-12-17T10:20:30.000Z",
+    "method": "electronic",
+    "providerReference": "PSP-8f3a21c",
+    "confirmedAt": "2026-12-17T10:17:02.000Z",
+    "overdue": false,
+    "outcome": null,
+    "createdAt": "2026-12-17T10:15:30.000Z",
+    "updatedAt": "2026-12-17T10:17:02.000Z" } }
+```
+
+| Campo | Significato |
+|---|---|
+| `id` | identificativo del pagamento: è il **`cloudPaymentId`** con cui lo applichi al conto |
+| `status` | `held` (importo trattenuto per 5 minuti, nulla incassato), `confirmed` (l'integratore ha incassato: **da applicare**), `applied` o `rejected` (l'esito che hai dato), `released` (annullato dall'integratore o dalla piattaforma), `expired` (la trattenuta è scaduta senza conferma) |
+| `integratorName` | il nome dell'integratore, da mostrare all'operatore |
+| `reference` | il riferimento scelto dall'integratore, da mostrare e da mettere nel pagamento della cassa |
+| `tableId` | il tavolo (`table.originalTable.id` del conto, §4.12) |
+| `billId` | il `timestampId` del **conto** su cui è il pagamento (§4.19): il pagamento si applica a **quel** conto e a nessun altro |
+| `amountCents` | importo pagato, **mancia esclusa** |
+| `tipCents` | mancia, in più dell'importo: l'integratore incassa `amountCents + tipCents` |
+| `lines` | le righe pagate: `timestampId` della riga del conto, `name` (il nome come l'ha letto l'integratore, ripulito), `quantity` pagata e `amountCents` della quota; `[]` per un pagamento **per importo** |
+| `holdExpiresAt` | scadenza della trattenuta (ISO 8601, UTC); una trattenuta con il tempo scaduto si legge `expired` |
+| `method`, `providerReference`, `confirmedAt` | come l'integratore ha incassato (`electronic` o `voucher`), il riferimento presso il provider e quando; `null` finché non conferma |
+| `overdue` | `true` se è `confirmed` da **più di 10 minuti** senza esito: l'integratore lo vede e può contattare il locale |
+| `outcome` | `{ status, reason, at }` dell'esito dato; `null` finché non lo dai |
+| `createdAt`, `updatedAt` | ISO 8601, UTC |
+
+Nessun segreto, nessuna chiave di idempotenza, nessun dato di chi paga. Un pagamento che non è del proprio punto vendita (o non esiste) è sempre `404`.
+
+- **Lettura di un pagamento** (`GET …/{id}`): una trattenuta scaduta diventa `expired` (con il suo evento) prima della risposta. `404` per un id che non esiste o di un altro punto vendita o gruppo; `422` per un id malformato o per parametri in query.
+- **Consegna.** La **prima lettura** di un pagamento `confirmed` da parte del negozio (per id, nell'elenco dei pendenti o come `current` di un evento, §4.18) è la sua **consegna**: l'integratore vede `delivered: true`. È la prova che il pagamento è arrivato al negozio; non cambia nulla per te e una consegna che non si riesce a registrare non fa fallire la lettura.
+- **Elenco dei pendenti** (`?pending=true`): le trattenute **vive** e i pagamenti `confirmed` **senza esito** del punto vendita, in ordine di `id`. Serve a **riprendere dopo un riavvio** o dopo una perdita di eventi: si legge a ogni avvio, dopo aver letto gli eventi. Si legge a pagine con `cursor` = `page.next`; `next` è `null` sull'ultima. Le trattenute scadute diventano `expired` prima (al più 10 conti per lettura) e non compaiono. Altri valori di `pending`, un `limit` fuori intervallo, un `cursor` malformato o qualsiasi altro parametro: `422`.
+
+#### Eventi
+
+Gli eventi `tablePayment.held`, `tablePayment.confirmed` e `tablePayment.released` (§4.18) hanno `resource` `{ "kind": "tablePayment", "id": <id del pagamento> }` e portano in **`current` il pagamento com'è adesso** (la rappresentazione sopra), non com'era quando l'evento è stato scritto: un evento `held` letto dopo la conferma ha `current.status` `confirmed`. Si decide sullo `status` di `current`, non sul tipo. `current` è `null` se il pagamento non è del punto vendita della chiave.
+
+- `held`: una trattenuta nuova. Il negozio può **avvisare l'operatore** che il tavolo ha un pagamento in corso.
+- `confirmed`: l'integratore ha incassato (anche dopo la scadenza della trattenuta, entro 10 minuti: la riprenota). **Va applicato.**
+- `released`: la trattenuta **non è più trattenuta**. Copre l'annullo dell'integratore, la **scadenza** (`current.status` è `expired`) e il rilascio della piattaforma (accesso dell'integratore finito, capacità ritirata, chiave finita): il negozio **rilegge il pagamento** (o il conto) e toglie ciò che mostrava.
+
+#### Esito — `PUT …/{id}/outcome`
+
+Dopo aver **applicato** il pagamento al conto del tavolo (o aver deciso che non si può), il negozio lo dice al cloud:
+
+```
+PUT /v1/store-context/table-payments/6571a4f3c2b8e90012ab5001/outcome
+Authorization: Bearer fc_sk_…
+Content-Type: application/json
+
+{ "status": "rejected", "reason": "billClosed" }
+```
+```
+200 OK
+
+{ "data": { "id": "6571a4f3c2b8e90012ab5001", "status": "rejected", "…": "…",
+            "outcome": { "status": "rejected", "reason": "billClosed", "at": "2026-12-17T10:18:40.000Z" } } }
+```
+
+| `status` | `reason` | Effetto nel cloud |
+|---|---|---|
+| `applied` | **vietato** (`422` `reason` / `notAllowed`) | importo **più mancia** contano come pagati nel conto che gli integratori leggono; il pagamento è finito |
+| `rejected` | **obbligatorio** (`422` `reason` / `required`), uno tra i valori sotto | il pagamento **non conta più**: l'importo e le quantità di riga tornano pagabili e **l'integratore rimborsa il cliente** |
+
+| `reason` | Quando |
+|---|---|
+| `billClosed` | il conto è stato chiuso nel frattempo (non c'è più il conto con quel `billId`) |
+| `billSplit` | il conto è stato diviso (sottotavoli, separazione, partizione) e il pagamento non si può applicare |
+| `linesChanged` | le righe pagate non ci sono più (spostamenti, unioni, righe tolte) |
+| `notApplicable` | ogni altro motivo che impedisce di applicarlo |
+
+- **Solo da `confirmed`.** Un pagamento `held`, `released` o `expired` non è stato incassato: `409` con `details: [{ "field": "status", "issue": "notConfirmed" }]`.
+- **Ripetibile.** Lo stesso esito (stesso `status` e stesso `reason`) risponde `200` senza effetti: si può rimandare dopo un errore di rete. Un esito **diverso** da quello già dato è `409` con `details: [{ "field": "status", "issue": "outcomeAlreadySet" }]`: non si cambia (se hai sbagliato, la correzione si fa con l'integratore).
+- **Un solo esito per volta.** Il cloud decide gli esiti e le nuove trattenute dello stesso conto uno alla volta, quindi due richieste insieme non possono dare esiti diversi né far superare il totale.
+- Errori: `404` (pagamento che non esiste o di un altro punto vendita), `413` (oltre 2 KB), `415`, `422` (corpo: proprietà sconosciute, `status` non valido, `reason` mancante, non ammesso o fuori elenco), `429`, `503` (`SERVICE_UNAVAILABLE`: il cloud non può scrivere l'esito adesso, **si riprova**).
+
+#### Regole del contratto per il server di negozio
+
+1. **Dichiara la capacità** solo se sa applicare i pagamenti, dopo ogni attivazione (`PUT …/capability`); la **ritira** quando smette di poterli applicare.
+2. **Applica il pagamento al conto** del `billId` e del `tableId` indicati: la riga del pagamento nel conto porta **`cloudPaymentId` = l'`id` del pagamento** (`payments[].cloudPaymentId`), con l'importo nel campo `amount` come gli altri pagamenti del conto (euro, cioè `amountCents / 100`); la **mancia** è una riga del conto con id prodotto **`000-tip`**; per un pagamento per righe, le **quantità pagate per riga** sono quelle di `lines[].quantity`, associate alle righe del conto per `timestampId`.
+3. **Mai due volte.** Prima di applicare, cerca nel conto un pagamento con lo stesso `cloudPaymentId`: se c'è, **non lo applicare di nuovo** e passa all'esito. Lo stesso pagamento arriva più volte (evento ripetuto, elenco dei pendenti dopo un riavvio) ed è normale.
+4. **Il tavolo è pagato solo quando il resto è zero.** Un pagamento di una parte del conto lascia il tavolo aperto, con il resto da pagare.
+5. **Riscrive lo stato del tavolo** (`PUT …/table-states/{tableId}`, §4.12) con il pagamento dentro, come ogni modifica del conto: è lì che il cloud e gli altri integratori leggono il conto aggiornato.
+6. **Ordine: prima lo stato del tavolo, poi l'esito.** Si riscrive lo stato del tavolo con il pagamento (`cloudPaymentId`) e **solo dopo** si manda `applied`. Se il processo si ferma tra i due passi il pagamento resta `confirmed`: lo si rilegge dall'elenco dei pendenti, lo si trova già nel conto (regola 3) e si manda soltanto l'esito. Il contrario darebbe per applicato al cloud un pagamento che il conto non contiene.
+7. **Non rifiutare mai per «tavolo occupato da un operatore».** Il pagamento è già stato incassato: lo si applica appena il tavolo è libero e si manda l'esito dopo. `rejected` è solo per ciò che rende **impossibile** applicarlo (`billClosed`, `billSplit`, `linesChanged`, `notApplicable`), perché ogni rifiuto obbliga l'integratore a rimborsare un cliente che ha già pagato.
+8. **L'eccedenza non è un rifiuto.** Se tra la trattenuta e l'applicazione il conto è cambiato e il pagamento supera il resto, **si applica comunque** e si **segnala all'operatore** la differenza (il cloud accetta l'importo pagato, anche oltre il totale).
+9. **Avvisa l'operatore delle trattenute vive prima di chiudere il conto.** Un cliente può stare pagando: chiudere il conto con una trattenuta viva (o con un pagamento `confirmed` non ancora applicato) rende quel pagamento impossibile da applicare (`billClosed`) e costringe l'integratore al rimborso. Le trattenute vive del tavolo si conoscono dagli eventi `held` e dall'elenco dei pendenti.
+10. **`released` si rilegge, non si applica**: un pagamento `released` o `expired` non è stato incassato, non ha nulla da applicare né da riportare; si toglie l'avviso all'operatore e si rilegge lo stato.
+11. **Un solo esito per pagamento**, mandato **dopo** averlo applicato: dopo un `409 outcomeAlreadySet` si rilegge il pagamento e si allinea la cassa a ciò che il cloud ha registrato.
+12. **Un pagamento `confirmed` da più di 10 minuti** (`overdue: true`) è un segnale per l'integratore: va applicato o rifiutato subito.
+
+#### Limiti e risposte specifiche
+
+- **Scritture:** `PUT …/capability` e `PUT …/outcome` condividono **120 richieste al minuto per chiave** (`RATE_LIMIT_STORE_TABLE_PAYMENTS_WRITE_PER_STORE`, controllato **prima** del corpo): il negozio manda un esito per pagamento e al più una dichiarazione per avvio. Le **letture** contano solo nelle 600 richieste al minuto della chiave. Oltre: `429` con `Retry-After`.
+- `401`, `403 STORE_DISABLED` e `429` come in §5; `403 FORBIDDEN` a un utente del backoffice; `404` un pagamento non del proprio punto vendita (mai distinguibile da uno che non esiste); `409` e `422` come sopra; `503` quando il cloud non può leggere o scrivere i pagamenti in quel momento (si riprova con attesa crescente). Nessuna di queste chiamate scrive nel registro attività: il pagamento conserva da sé esito e date.
+- **Libreria Dart** `flood_store_sdk` 0.11.0: `client.tablePayments` copre la capacità (`capability`, `setCapability`), la lettura (`get`, `pending`, `allPending`), l'esito (`reportApplied`, `reportRejected`) e, sugli eventi, `tablePayment` e `tryTablePayment` per `tablePayment.*`. Le regole sopra restano all'applicazione, che conosce il conto del tavolo (README, «QR dei tavoli e pagamenti dal tavolo»).
+
 ## 5. Stati ed errori di ogni chiamata autenticata
 
 | Stato | `code` | Quando | Cosa fa il server di negozio |
@@ -1575,7 +1887,7 @@ Prima di andare in produzione il server di negozio deve superare queste prove:
 | `409` | `CONFLICT` | Vendite (§4.11): l'eliminazione di una vendita fiscale (o con numero di scontrino), già in una fattura riepilogativa o che è essa stessa una fattura (`receiptType` / `invoice`); resi o annullo oltre i 200 elementi di `refund[]` (`refundsLimit`). Catalogo: la voce è nel cestino o è cambiata mentre si scriveva, la categoria è usata o c'è un ciclo, `Idempotency-Key` riusata con un corpo diverso. Stato dei tavoli (§4.12): oltre 200 conti nel punto vendita per un tavolo nuovo (`tableStatesLimit`), chiave del tavolo occupata da un conto di un altro punto vendita (`tableStateConflict`). Ordini delle integrazioni (§4.16): id occupato da un ordine di un altro punto vendita (`orderConflict`). Contatti e carte (§4.10): contatto già nel cestino o cambiato mentre si scriveva, `account.email` o `account.phone` già usati, codice carta già esistente, saldo o punti che andrebbero sotto zero, rettifica dei punti di una carta avanzata dal contatto. Note di credito (§4.13): lo stesso `timestampId` con un corpo diverso (`timestampId` / `reused`). | Rilegge la voce e riprova se ha senso. |
 | `412` | `PRECONDITION_FAILED` | Catalogo, contatti, carte, vendite: la voce non è più alla versione dell'`If-Match`. | Rilegge la voce (nuovo `ETag`) e riapplica la modifica. |
 | `413` / `415` | `PAYLOAD_TOO_LARGE` / `UNSUPPORTED_MEDIA_TYPE` | Corpo oltre il limite (§4.9; 8 MB per il conto di un tavolo, §4.12) o non JSON. | Errore di integrazione. |
-| `429` | `RATE_LIMITED` | Anche: oltre 120 scritture al minuto per chiave (catalogo, contatti e carte insieme); oltre **600 scritture di vendite al minuto** per chiave (§4.11, limite a parte); oltre **300 scritture dei tavoli al minuto** per chiave (§4.12, limite a parte); oltre **300 scritture degli ordini delle integrazioni al minuto** per chiave (§4.16, limite a parte). | Aspetta `Retry-After` e rimanda la stessa richiesta (le vendite e i conti dei tavoli sono idempotenti; per i tavoli prima di ogni altra chiamata, §4.12). |
+| `429` | `RATE_LIMITED` | Anche: oltre 120 scritture al minuto per chiave (catalogo, contatti e carte insieme); oltre **600 scritture di vendite al minuto** per chiave (§4.11, limite a parte); oltre **300 scritture dei tavoli al minuto** per chiave (§4.12, limite a parte); oltre **300 scritture degli ordini delle integrazioni al minuto** per chiave (§4.16, limite a parte); oltre **120 scritture dei pagamenti dei tavoli al minuto** per chiave (§4.20: capacità ed esiti insieme, limite a parte). | Aspetta `Retry-After` e rimanda la stessa richiesta (le vendite e i conti dei tavoli sono idempotenti; per i tavoli prima di ogni altra chiamata, §4.12). |
 | `422` | `VALIDATION_ERROR` | Parametro, identificativo o corpo non validi (vendite: chiavi `$`/`.` o troppo profonde nell'oggetto prodotto, più di 500 tra righe, modificatori e selezioni, proprietà sconosciute, posizione di un reso che non è una riga; conti dei tavoli: `tableId` non valido, conto di un altro tavolo, chiavi riservate, `savedAt` oltre 5 minuti nel futuro, limiti strutturali; anche `simpleCost`, `suppliers`, `image`, `gallery` nei prodotti, `image`, `icon` nelle categorie e `image` nelle marche); `details` nomina i campi. Mancano `If-Match` o `Idempotency-Key`. | Errore di integrazione, o dato da correggere. |
 | `429` | `RATE_LIMITED` | Oltre **600 richieste al minuto** per chiave. Contano tutte le richieste, anche quelle rifiutate. | Aspetta i secondi di `Retry-After`. |
 | `503` | `SERVICE_UNAVAILABLE` | Vendite, conti dei tavoli, ordini delle integrazioni, chiusure e turni: l'indice univoco della chiave non è disponibile: **nessuna vendita, nessun conto e nessun ordine viene salvato** senza. | Riprova con attesa crescente. |
@@ -1642,3 +1954,11 @@ Queste operazioni **non** sono e non saranno aperte alla chiave di negozio: risp
 | 2026-12-14 | Avviso in tempo reale (§4.18), passo OP2: `GET /v1/store-context/events/stream` (SSE, senza dati), motivi di chiusura, regole di riconnessione, schema in Dart e prove di accettazione. |
 | 2026-12-14 | Ordini delle API pubbliche (§4.16), passo OP3: `PUT …/integration-orders/{orderId}/status`, filtri `origin=public` e `open=true`, campi `origin`, `type`, `status`, `version`, `seats`, `addressDetails`, `lines`, importi in centesimi, `priceMismatch` ed `eta`. Su questi ordini `PUT` e `receipt` rispondono `409`, `DELETE` li annulla. Eventi `order.created` e `order.canceled` attivi (§4.18). |
 | 2026-12-14 | Prenotazioni delle API pubbliche (§4.17), passo OP4: campi `cloudId` e `version` nel `PUT`, campi `origin`, `version` e `canceledBy` in lettura, `DELETE` che annulla senza eliminare. Eventi `tableReservation.created`, `.updated` e `.canceled` attivi (§4.18). |
+| 2026-12-16 | Magazzino (§4.15), passo LT2: giacenza per lotto e matricola. Le route del negozio non accettano `lots`, `newLot` e `serials`; per i prodotti tracciati il carico a lotti e ogni movimento di prodotti con matricole sono `422` (`lotRequired`, `serialsRequired`), lo scarico consuma i lotti per scadenza; le righe dei movimenti del negozio non cambiano. |
+| 2026-12-16 | Magazzino e vendite (§4.11, §4.15), passo LT3: le righe di vendita portano `lot` e `serials` (anche in lettura), il reso porta `serials` per riga; unico rifiuto `422` `products.N.serials` (`serialsRequired`, `serialQuantity`, `serialsNotInLine`); anomalie `lotUnknown`, `lotMissing`, `lotOverdrawn`; `lot` e `serials` si scartano per prodotti non tracciati e gruppi senza `stockTracking`. Nelle righe dei reso, `products[].serials` (sempre presente nelle letture). |
+| 2026-12-16 | QR dei tavoli (§4.19), passo PG2: `GET /v1/store-context/table-qr` (modalità `off`, `static` con gli URL calcolati dal server, `dynamic` con `kid`, `secret` e `baseUrl`) e `POST …/table-qr/key`; regola di generazione del codice (HMAC-SHA256 a 16 byte, `base64url(0x01 ‖ kid ‖ tag)`), `billId` canonico del conto (§4.12), vettori di prova, obblighi di conservazione del segreto, eventi `tableQrKey.rotated` e `tableQr.tableRegenerated` (§4.18). |
+| 2026-12-17 | Stato dei tavoli (§4.12), passo PG3: il conto salvato con `PUT` è leggibile dagli integratori di piattaforma (totale, righe, pagamenti, conto diviso); nessuna modifica alle chiamate; `floodCloud.rev` è interna. Elenco di ciò che il negozio deve mandare perché il conto sia leggibile. |
+| 2026-12-17 | Catalogo (§4.9), passo LT6: tre letture per i gruppi con `warehouse` e `stockTracking` — `GET /v1/store-context/catalog/products/{productId}/lots` (lotti in ordine di consumo con scadenza, `expired`, barcode e giacenza per deposito del proprio punto vendita, più `unassigned`), `…/serials` (matricole in giacenza del proprio punto vendita) e `GET /v1/store-context/catalog/scan?code=` (stessa risoluzione GS1 del backoffice; `serialInStock` solo per il proprio punto vendita). Nessuna chiamata esistente cambia. |
+| 2026-12-17 | Pagamenti dei tavoli (§4.20), passo PG5: `GET` e `PUT /v1/store-context/table-payments/capability` (capacità `tablePayments`, legata alla chiave, azzerata a ogni attivazione, ritirarla rilascia le trattenute vive), `GET /v1/store-context/table-payments?pending=true` (trattenute vive e confermati senza esito, a pagine di 100 con cursore), `GET …/table-payments/{id}` e `PUT …/{id}/outcome` (`applied` o `rejected` con `reason` `billClosed`, `billSplit`, `linesChanged`, `notApplicable`; `409` `outcomeAlreadySet` e `notConfirmed`). Gli eventi `tablePayment.held`, `confirmed` e `released` (§4.18) portano in `current` il pagamento. Regole del contratto per il negozio (`cloudPaymentId`, riga `000-tip`, prima lo stato del tavolo poi l'esito, mai un rifiuto per «tavolo occupato»); limite proprio di 120 scritture al minuto per chiave. Libreria Dart: passo PG6. |
+| 2026-12-17 | Libreria Dart `flood_store_sdk` 0.11.0 (passo PG6): QR dei tavoli (§4.19) e pagamenti dei tavoli (§4.20). `client.tableQr` con `StoreTableQrKey` (codice e URL del QR variabile calcolati offline con la regola del §4.19, rifiuto di `tableId` non canonici, sottotavoli e `billId` non canonici, segreto solo in memoria); `client.tablePayments` (capacità, lettura, pendenti, esito) e gli eventi `tablePayment.*` con `tablePayment` e `tryTablePayment`. Nessuna modifica alle chiamate. |
+| 2026-12-17 | QR dei tavoli (§4.19), passo PG7: il `secret` di `GET` e `POST /v1/store-context/table-qr` è ora la chiave dei **soli codici variabili** (`K_dyn`, derivata dal cloud), non più la chiave del punto vendita; il tag variabile è `HMAC(secret, enc("flood-table-qr", "1", "dynamic", kid, tableId, billId))[0..16)`. La cassa non può fare i codici fissi né i riferimenti dei conti. Cambia la regola e i codici variabili calcolati con la vecchia chiave non valgono più (nessun QR variabile era ancora in uso). Libreria Dart `flood_store_sdk` 0.12.0: usa il `secret` ricevuto così com'è. Vettori di prova aggiornati (`dynamicKey`). |

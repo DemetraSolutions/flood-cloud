@@ -240,6 +240,14 @@ export class PlaceState {
   /** Whether the store key panel is offered: platform administrators and dealers, on an existing place. */
   readonly hasStoreKey = computed(() => !this.isNew() && this.session.can('storeKeys:read'));
 
+  /** Whether the QR codes of the tables are offered: an existing place, the permission and the rooms module (the server asks for it from every role). */
+  readonly hasTableQr = computed(
+    () =>
+      !this.isNew() &&
+      this.session.can('tableCodes:read') &&
+      this.features.enabledFor(this.groupId(), 'rooms'),
+  );
+
   /** Whether the place has the plan of the secondary tobacco company (its page is only the general tab). */
   private readonly secondary = computed(() => this.place()?.license.plan === 'tgm-secondary');
 

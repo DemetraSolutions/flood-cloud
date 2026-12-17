@@ -380,6 +380,25 @@ describe('run: database lifecycle', () => {
     }
   });
 
+  it('warns when the TABLE_QR configuration is absent in production, and only then', async () => {
+    const kek = Buffer.alloc(32, 7).toString('base64url');
+    const cases: Array<[Record<string, string>, boolean]> = [
+      [{ APP_ENV: 'production', MONGODB_URI: 'mongodb://127.0.0.1:1/?tls=true' }, true],
+      [{ APP_ENV: 'production', MONGODB_URI: 'mongodb://127.0.0.1:1/?tls=true', TABLE_QR_KEK: kek, TABLE_QR_KEK_ID: 'k1', TABLE_QR_BASE_URL: 'https://qr.example.com/t' }, false],
+      [{}, false],
+    ];
+    for (const [extra, warns] of cases) {
+      const fake = fakeProcess(mongoEnv({ ...extra, PORT: '0', SHUTDOWN_DRAIN_MS: '0' }));
+      const { client } = fakeClient();
+      const running = (await run(fake.proc, { createClusters: () => singleCluster(client), ensureIndexes: noIndexes, dotEnvExists: () => false })) as RunningServer;
+      assert.ok(running);
+      const out = fake.out.join('');
+      assert.equal(out.includes('the TABLE_QR configuration is absent in production'), warns);
+      assert.ok(!out.includes(kek));
+      await closed(running);
+    }
+  });
+
   it('logs the type of a non-Error startup failure', async () => {
     const fake = fakeProcess(mongoEnv());
     const { client } = fakeClient();

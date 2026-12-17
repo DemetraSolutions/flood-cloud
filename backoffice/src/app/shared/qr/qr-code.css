@@ -1,0 +1,17 @@
+:host {
+  display: inline-block;
+  max-inline-size: 100%;
+}
+
+svg {
+  display: block;
+  max-inline-size: 100%;
+  block-size: auto;
+  fill: #000;
+  background: #fff;
+}
+
+.problem {
+  margin: 0;
+  color: var(--color-danger-strong);
+}

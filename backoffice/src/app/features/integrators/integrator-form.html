@@ -1,0 +1,112 @@
+<form novalidate (submit)="onSubmit($event)">
+  @if (errors().form; as message) {
+    <fc-form-error [message]="message" />
+  }
+  <fc-text-field
+    [formField]="integratorForm.name"
+    [label]="'INTEGRATORS.FORM.NAME' | t"
+    [hint]="'INTEGRATORS.FORM.NAME_HINT' | t"
+    autocomplete="off"
+    [error]="message(integratorForm.name, 'name')"
+    (blurred)="integratorForm.name().markAsTouched()"
+  />
+  <fc-text-field
+    [formField]="integratorForm.legalName"
+    [label]="'INTEGRATORS.FORM.LEGAL_NAME' | t"
+    autocomplete="off"
+    [error]="message(integratorForm.legalName, 'legalName')"
+    (blurred)="integratorForm.legalName().markAsTouched()"
+  />
+  <fc-text-field
+    [formField]="integratorForm.securityContact"
+    type="email"
+    [label]="'INTEGRATORS.FORM.SECURITY_CONTACT' | t"
+    [hint]="'INTEGRATORS.FORM.SECURITY_CONTACT_HINT' | t"
+    autocomplete="off"
+    [error]="message(integratorForm.securityContact, 'securityContact')"
+    (blurred)="integratorForm.securityContact().markAsTouched()"
+  />
+  <fc-text-field
+    [formField]="integratorForm.termsVersion"
+    [label]="'INTEGRATORS.FORM.TERMS_VERSION' | t"
+    [hint]="'INTEGRATORS.FORM.TERMS_VERSION_HINT' | t"
+    autocomplete="off"
+    [error]="message(integratorForm.termsVersion, 'termsVersion')"
+    (blurred)="integratorForm.termsVersion().markAsTouched()"
+  />
+  <fieldset [attr.aria-describedby]="permissionsError() ? permissionsErrorId : null">
+    <legend>{{ 'INTEGRATORS.FORM.PERMISSIONS' | t }}</legend>
+    <p class="note">{{ 'INTEGRATORS.FORM.PERMISSIONS_HINT' | t }}</p>
+    @for (permission of permissions; track permission) {
+      <fc-checkbox
+        [formField]="integratorForm.permissions[permission]"
+        [label]="label(permission)"
+        [hint]="hint(permission)"
+        (blurred)="integratorForm.permissions[permission]().markAsTouched()"
+      />
+    }
+    @if (writesPayments()) {
+      <p class="warning" role="status">
+        <fc-icon name="alert" />
+        <span>{{ 'INTEGRATORS.FORM.PAYMENTS_WARNING' | t }}</span>
+      </p>
+    }
+    <div class="error" [id]="permissionsErrorId" aria-live="polite">
+      @if (permissionsError(); as text) {
+        <fc-icon name="error" />
+        <span>{{ text }}</span>
+      }
+    </div>
+  </fieldset>
+  <fc-textarea
+    [formField]="integratorForm.addresses"
+    [rows]="4"
+    [code]="true"
+    [label]="'INTEGRATORS.FORM.ADDRESSES' | t"
+    [hint]="'INTEGRATORS.FORM.ADDRESSES_HINT' | t"
+    [error]="message(integratorForm.addresses, 'ipAllowlist')"
+    (blurred)="integratorForm.addresses().markAsTouched()"
+  />
+  <fieldset>
+    <legend>{{ 'INTEGRATORS.FORM.LIMITS' | t }}</legend>
+    <p class="note">{{ 'INTEGRATORS.FORM.LIMITS_HINT' | t }}</p>
+    @if (limitsError(); as text) {
+      <p class="error" role="alert">{{ text }}</p>
+    }
+    <fc-text-field
+      [formField]="integratorForm.perMinute"
+      type="number"
+      inputmode="numeric"
+      [label]="'INTEGRATORS.FORM.PER_MINUTE' | t"
+      [error]="message(integratorForm.perMinute, 'limits')"
+      (blurred)="integratorForm.perMinute().markAsTouched()"
+    />
+    <fc-text-field
+      [formField]="integratorForm.perDay"
+      type="number"
+      inputmode="numeric"
+      [label]="'INTEGRATORS.FORM.PER_DAY' | t"
+      [error]="message(integratorForm.perDay, 'limits')"
+      (blurred)="integratorForm.perDay().markAsTouched()"
+    />
+  </fieldset>
+  @if (passwordAsked()) {
+    <fc-text-field
+      [formField]="integratorForm.password"
+      type="password"
+      [label]="'INTEGRATORS.FORM.PASSWORD' | t"
+      [hint]="'INTEGRATORS.FORM.PASSWORD_HINT' | t"
+      autocomplete="current-password"
+      [error]="message(integratorForm.password, 'password')"
+      (blurred)="integratorForm.password().markAsTouched()"
+    />
+  }
+  <div class="actions">
+    <button fc-button variant="secondary" [disabled]="busy()" (click)="cancelled.emit()">
+      {{ 'COMMON.CANCEL' | t }}
+    </button>
+    <button fc-button type="submit" [loading]="busy()" [disabled]="!hasChanges()">
+      {{ 'COMMON.SAVE' | t }}
+    </button>
+  </div>
+</form>

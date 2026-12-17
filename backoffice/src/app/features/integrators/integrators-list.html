@@ -1,0 +1,79 @@
+<fc-page-header [heading]="'INTEGRATORS.TITLE' | t" helpId="integrators">
+  @if (canManage()) {
+    <ng-container fcPageActions>
+      <button fc-button (click)="openCreate()">{{ 'INTEGRATORS.NEW' | t }}</button>
+    </ng-container>
+  }
+</fc-page-header>
+<p class="hint">{{ 'INTEGRATORS.HINT' | t }}</p>
+
+<form class="filters" role="search" novalidate (submit)="$event.preventDefault()">
+  <fc-text-field
+    type="search"
+    [label]="'INTEGRATORS.SEARCH' | t"
+    [value]="searchText()"
+    (valueChange)="onSearch($event)"
+  />
+  <fc-select
+    [label]="'INTEGRATORS.FILTER.STATUS' | t"
+    [placeholder]="'INTEGRATORS.FILTER.ALL' | t"
+    [options]="statusOptions()"
+    [value]="statusFilter()"
+    (valueChange)="onStatus($event)"
+  />
+</form>
+
+@if (integrators.error()) {
+  <fc-error-state
+    [title]="'INTEGRATORS.LOAD_ERROR' | t"
+    [message]="errorMessage()"
+    [requestId]="loadError()?.requestId ?? null"
+    (retry)="integrators.reload()"
+  />
+} @else {
+  <fc-data-table
+    [caption]="'INTEGRATORS.TITLE' | t"
+    [columns]="columns()"
+    [rows]="rows()"
+    [rowKey]="rowKey"
+    [loading]="integrators.isLoading()"
+    [sort]="tableSort()"
+    [emptyTitle]="'INTEGRATORS.EMPTY' | t"
+    [emptyMessage]="'INTEGRATORS.EMPTY_MESSAGE' | t"
+    (sortChange)="onSort($event)"
+  >
+    <ng-template fcCell="name" let-row>
+      <a [routerLink]="['/tools/integrators', row.id]">{{ row.name }}</a>
+    </ng-template>
+    <ng-template fcCell="status" let-row>
+      <fc-integrator-status-badge [status]="row.status" />
+    </ng-template>
+  </fc-data-table>
+
+  <fc-cursor-paginator
+    [limit]="pageSize()"
+    [nextCursor]="nextCursor()"
+    [hasPrevious]="listNav.hasPrevious()"
+    [loading]="integrators.isLoading()"
+    (previousPage)="listNav.previous()"
+    (nextPage)="listNav.next($event)"
+    (limitChange)="onLimit($event)"
+  />
+}
+
+<fc-dialog
+  [heading]="'INTEGRATORS.FORM.NEW_TITLE' | t"
+  [wide]="true"
+  [locked]="saving()"
+  [open]="creating()"
+  (openChange)="creating.set($event)"
+>
+  @if (creating()) {
+    <fc-integrator-form
+      [error]="saveError()"
+      [busy]="saving()"
+      (save)="onCreate($event)"
+      (cancelled)="creating.set(false)"
+    />
+  }
+</fc-dialog>

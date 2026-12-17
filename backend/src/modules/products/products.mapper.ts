@@ -13,8 +13,11 @@ import { colorValue, numberValue, plainOf, stationsOf, wholeValue } from '../pro
 import type { StationsByPlace } from '../product-categories/categories.mapper.ts';
 import { isEditableProduct, shownProductPlaces } from './products.availability.ts';
 import type { ProductPlace } from './products.availability.ts';
+import { isLotBarcodeRow } from './products.barcodes.ts';
 import { instantOf, listedPrice, pricesOf } from './products.pricing.ts';
 import type { PriceView } from './products.pricing.ts';
+import { trackingOf } from './products.tracking.ts';
+import type { Tracking } from './products.tracking.ts';
 
 /** The types a product has. `exempt` is a product sold without tax. */
 export const PRODUCT_TYPES = Object.freeze(['product', 'service', 'exempt', 'tobaccos', 'games', 'monopoly'] as const);
@@ -246,6 +249,8 @@ export interface ProductView {
   /** Only with `rooms`. */
   readonly dining?: DiningView;
   readonly barcodes: readonly Barcode[];
+  /** The tracking of the stock (D-42): `none` when the product has none. The lots are read from `GET .../products/{id}/lots`. */
+  readonly tracking: Tracking;
   readonly prices: readonly PriceView[];
   /** The places the product is for, empty for every place. A company or place administrator is shown only the ones of his perimeter. */
   readonly places: readonly ProductPlace[];
@@ -299,11 +304,11 @@ export function withoutCosts(view: ProductView): ProductWithoutCosts {
 
 /**
  * The barcodes of a stored document, read tolerantly: an element without a text is left out, and so is the one with an empty text, which is the blank row the legacy
- * backoffice saves on every product that has no barcode.
+ * backoffice saves on every product that has no barcode. The rows that are the barcode of a lot (`lotId`, D-42) are not barcodes of the product: they are shown with the lot.
  */
 export function barcodesOf(raw: unknown, features: Pick<FeatureFlags, 'warehouse'>): Barcode[] {
   return recordsOf(raw).flatMap((item) =>
-    typeof item['value'] === 'string' && item['value'] !== ''
+    typeof item['value'] === 'string' && item['value'] !== '' && !isLotBarcodeRow(item)
       ? [{ value: item['value'], ...(features.warehouse ? { loadQuantity: numberValue(item['qtLoad']) } : {}), saleQuantity: numberValue(item['qtSale']) }]
       : [],
   );
@@ -522,6 +527,7 @@ export function productView(document: Document, principal: CatalogCaller, featur
     ...(features.cash ? { colors: { text: colorValue(valueAt(document, 'colors.pos.text')), background: colorValue(valueAt(document, 'colors.pos.background')) } } : {}),
     ...(features.rooms ? { dining: diningOf(document) } : {}),
     barcodes: barcodesOf(document['barcode'], features),
+    tracking: trackingOf(document),
     prices: pricesOf(document['prices']),
     places: shownProductPlaces(principal, document['placesAvailability']),
     ...(features.ordering ? { printStations: stationsOf(document['printStations'], allowed), counterPrintStations: stationsOf(document['printStationsNoRooms'], allowed) } : {}),

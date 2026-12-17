@@ -2,6 +2,7 @@ import type { Document, ObjectId } from 'mongodb';
 import type { ListConfig } from '../../shared/http/list.ts';
 import { QUANTITY_DECIMALS } from '../documents/documents.limits.ts';
 import { idOf } from './warehouse.mapper.ts';
+import { plainBarcodeRows } from '../products/products.barcodes.ts';
 import { suppliersOf } from '../products/products.mapper.ts';
 import type { SupplierView } from '../products/products.mapper.ts';
 import { stockPath, titleExpression } from './warehouse-reports.expressions.ts';
@@ -44,6 +45,7 @@ export function reorderProjection(placeId: ObjectId, storageId: ObjectId, langua
   return {
     code: 1,
     'barcode.value': 1,
+    'barcode.lotId': 1,
     measureLoad: 1,
     [`${path}.value`]: 1,
     [`${path}.min`]: 1,
@@ -133,8 +135,8 @@ export function reorderRow(product: Document, placeId: ObjectId, storageId: Obje
   const max = finite(entry?.['max']);
   const supplier = preferredSupplierOf(product['suppliers']);
   const list = supplier?.priceLists.at(-1);
-  const barcodes = product['barcode'];
-  const first = Array.isArray(barcodes) ? (barcodes[0] as Document | undefined)?.['value'] : undefined;
+  // The first barcode of the product itself: the barcode of a lot (D-42) is not it.
+  const first = (plainBarcodeRows(product['barcode'])[0] as Document | undefined)?.['value'];
   return {
     productId: idOf(product['_id'])!,
     code: typeof product['code'] === 'string' && product['code'] !== '' ? product['code'] : null,

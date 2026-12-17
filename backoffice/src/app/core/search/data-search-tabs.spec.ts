@@ -18,7 +18,7 @@ const split = (text: string) => splitTabPhrase(text, catalog, 2);
 
 describe('TAB_DEFINITIONS', () => {
   it('has the tabs of the five record pages, the general one left out', () => {
-    expect(TABBED_TYPES.map((type) => TAB_DEFINITIONS[type].length)).toEqual([8, 6, 6, 13, 5]);
+    expect(TABBED_TYPES.map((type) => TAB_DEFINITIONS[type].length)).toEqual([8, 6, 6, 14, 5]);
     for (const type of TABBED_TYPES) {
       expect(TAB_DEFINITIONS[type].map((tab) => tab.id)).not.toContain('general');
       expect(TAB_DEFINITIONS[type].map((tab) => tab.id)).not.toContain('profile');
@@ -48,6 +48,7 @@ describe('TAB_DEFINITIONS', () => {
   it('knows what the families do not have', () => {
     expect(PRODUCT_TABS_OFF.products).toEqual([]);
     expect(PRODUCT_TABS_OFF.services).toContain('stock');
+    expect(PRODUCT_TABS_OFF.services).toContain('tracking');
     expect(PRODUCT_TABS_OFF.modifiers).toEqual(['variants', 'stations']);
   });
 });

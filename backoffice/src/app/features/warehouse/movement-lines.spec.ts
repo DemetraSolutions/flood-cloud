@@ -3,11 +3,17 @@ import { TestBed } from '@angular/core/testing';
 import { applyEach, form, validate } from '@angular/forms/signals';
 import { By } from '@angular/platform-browser';
 import { echoTranslations } from '../../../testing/document-editor';
+import { fakeFeatureFlags } from '../../../testing/groups';
+import { signIn } from '../../../testing/session';
+import { SERVER_ERROR_KIND } from '../../shared/forms/form-errors';
 import { SearchCombobox } from '../../shared/ui/search-combobox/search-combobox';
 import { TextField } from '../../shared/ui/text-field/text-field';
 import { emptyLine, LineModel, MAX_LINES } from './movement-model';
+import { LineTracking } from './line-tracking';
+import { TrackedKind, TrackedPart, Tracking } from './tracking.types';
+import { TrackingApi } from './tracking-api';
 import { WarehouseApi } from './warehouse-api';
-import { LineMerge, LinePick, MovementLines } from './movement-lines';
+import { LineMerge, LinePick, LineTrackedChange, MovementLines } from './movement-lines';
 
 const line = (key: number, overrides: Partial<LineModel> = {}): LineModel => ({ ...emptyLine(key), ...overrides });
 
@@ -17,15 +23,35 @@ interface Options {
   pricing?: boolean;
   counting?: boolean;
   groupId?: string;
+  /** Turns on the stock tracking of the group (default off). */
+  stockTracking?: boolean;
+  /** The permissions of the user (default: the products can be read). */
+  permissions?: string[];
+  /** How the product read by the tracking of a line is tracked. */
+  tracking?: Tracking;
+  kind?: TrackedKind;
+  showInfo?: boolean;
 }
 
+const part = (overrides: Partial<TrackedPart> = {}): TrackedPart => ({ tracking: 'serial', mode: 'auto', lots: [], newLots: [], unassigned: '', serials: [], ...overrides });
+
 function render(options: Options = {}) {
-  TestBed.configureTestingModule({ providers: [{ provide: WarehouseApi, useValue: { productInfo: () => new Promise(() => undefined) } }] });
+  const product = vi.fn(async () => ({ tracking: options.tracking ?? 'none', lots: [] }));
+  TestBed.configureTestingModule({
+    providers: [
+      { provide: WarehouseApi, useValue: { productInfo: () => new Promise(() => undefined) } },
+      { provide: TrackingApi, useValue: { product } },
+    ],
+  });
   echoTranslations();
+  signIn({ role: 'SA', permissions: options.permissions ?? ['products:read'], groupFeatures: fakeFeatureFlags(false, { stockTracking: options.stockTracking === true }) });
   const lines = signal(options.lines ?? [line(1)]);
   const fields = TestBed.runInInjectionContext(() =>
     form(lines, (path) => {
-      applyEach(path, (item) => validate(item.quantity, ({ value }) => (value() === 'bad' ? { kind: 'format' } : undefined)));
+      applyEach(path, (item) => {
+        validate(item.quantity, ({ value }) => (value() === 'bad' ? { kind: 'format' } : undefined));
+        validate(item.tracked, ({ value }) => (value().serials.includes('refused') ? { kind: SERVER_ERROR_KIND, message: 'Matricola già in giacenza' } : undefined));
+      });
     }),
   );
   const fixture = TestBed.createComponent(MovementLines);
@@ -37,6 +63,8 @@ function render(options: Options = {}) {
   fixture.componentRef.setInput('quantityLabel', 'Quantità');
   fixture.componentRef.setInput('currency', 'EUR');
   fixture.componentRef.setInput('groupId', options.groupId ?? '');
+  fixture.componentRef.setInput('kind', options.kind ?? 'load');
+  fixture.componentRef.setInput('showInfo', options.showInfo ?? true);
   fixture.detectChanges();
   const root = fixture.nativeElement as HTMLElement;
   const emitted = {
@@ -44,18 +72,20 @@ function render(options: Options = {}) {
     remove: vi.fn<(index: number) => void>(),
     pick: vi.fn<(pick: LinePick) => void>(),
     merge: vi.fn<(merge: LineMerge) => void>(),
+    tracked: vi.fn<(change: LineTrackedChange) => void>(),
   };
   fixture.componentInstance.add.subscribe(emitted.add);
   fixture.componentInstance.remove.subscribe(emitted.remove);
   fixture.componentInstance.pick.subscribe(emitted.pick);
   fixture.componentInstance.merge.subscribe(emitted.merge);
+  fixture.componentInstance.tracked.subscribe(emitted.tracked);
   const button = (text: string) => [...root.querySelectorAll<HTMLButtonElement>('button')].find((b) => b.textContent?.trim() === text);
   const labels = () => [...root.querySelectorAll('label')].map((l) => l.textContent?.trim());
   const set = (next: LineModel[]) => {
     fixture.componentRef.setInput('values', next);
     fixture.detectChanges();
   };
-  return { fixture, root, emitted, button, labels, set, lines, page: fixture.componentInstance as unknown as Record<string, (...args: unknown[]) => unknown> };
+  return { fixture, root, fields, product, emitted, button, labels, set, lines, page: fixture.componentInstance as unknown as Record<string, (...args: unknown[]) => unknown> };
 }
 
 describe('MovementLines', () => {
@@ -239,5 +269,123 @@ describe('MovementLines', () => {
     fields.forEach((field) => (field.componentInstance as TextField).blurred.emit());
     fixture.detectChanges();
     expect(root.textContent).toContain('FORM.ISSUE.FORMAT');
+  });
+
+  describe('lots and serial numbers', () => {
+    const tracking = (fixture: { debugElement: { queryAll: (predicate: ReturnType<typeof By.directive>) => unknown[] } }) => fixture.debugElement.queryAll(By.directive(LineTracking)) as { componentInstance: LineTracking }[];
+
+    it('asks nothing about lots in a group without stock tracking', () => {
+      const { root, product } = render({ lines: [line(1, { productId: 'p1' })], tracking: 'lot' });
+      expect(root.querySelector('fc-line-tracking')).toBeNull();
+      expect(product).not.toHaveBeenCalled();
+    });
+
+    it('asks nothing about lots to who cannot read the products', () => {
+      expect(render({ lines: [line(1, { productId: 'p1' })], stockTracking: true, permissions: [] }).root.querySelector('fc-line-tracking')).toBeNull();
+    });
+
+    it('asks about lots only under a line with a product, and passes it the group, the kind and the storage', () => {
+      const { fixture, root, product } = render({ lines: [line(1, { productId: 'p1' }), line(2)], stockTracking: true, groupId: 'g1', kind: 'unload' });
+      expect(root.querySelectorAll('fc-line-tracking')).toHaveLength(1);
+      const component = tracking(fixture)[0].componentInstance;
+      expect(component.groupId()).toBe('g1');
+      expect(component.productId()).toBe('p1');
+      expect(component.kind()).toBe('unload');
+      expect(component.showIssue()).toBe(false);
+      expect(component.serverError()).toBeNull();
+      expect(product).toHaveBeenCalledWith('g1', 'p1');
+    });
+
+    it('says how the line starts once the tracking of its product is known', async () => {
+      const { fixture, emitted } = render({ lines: [line(1, { productId: 'p1' }), line(2, { productId: 'p2' })], stockTracking: true, tracking: 'serial' });
+      await fixture.whenStable();
+      fixture.detectChanges();
+      expect(emitted.tracked).toHaveBeenCalledWith({ index: 0, value: part() });
+      expect(emitted.tracked).toHaveBeenCalledWith({ index: 1, value: part() });
+    });
+
+    it('says nothing for a product that is not tracked', async () => {
+      const { fixture, emitted } = render({ lines: [line(1, { productId: 'p1' })], stockTracking: true, tracking: 'none' });
+      await fixture.whenStable();
+      fixture.detectChanges();
+      expect(emitted.tracked).not.toHaveBeenCalled();
+    });
+
+    it('passes the changes of the lots up with the position of the line', () => {
+      const { fixture, emitted } = render({ lines: [line(1), line(2, { productId: 'p2', tracked: part() })], stockTracking: true });
+      const next = part({ serials: ['A1'] });
+      tracking(fixture)[0].componentInstance.valueChange.emit(next);
+      expect(emitted.tracked).toHaveBeenCalledWith({ index: 1, value: next });
+    });
+
+    it('shows no quantity field for a line whose quantity comes from its serial numbers, and says the quantity', () => {
+      const { root, labels } = render({ lines: [line(1, { productId: 'p1', tracked: part({ serials: ['A1', 'A2'] }) })], stockTracking: true });
+      expect(labels()).not.toContain('Quantità');
+      expect(root.querySelector('.derived')?.textContent).toContain('WAREHOUSE.LOTS.LINE.DERIVED {"quantity":"2"}');
+    });
+
+    it('asks the quantity of a line with lots that are not named one by one', () => {
+      const { labels, root } = render({ lines: [line(1, { productId: 'p1', tracked: part({ tracking: 'lot', mode: 'auto' }) })], stockTracking: true });
+      expect(labels()).toContain('Quantità');
+      expect(root.querySelector('.derived')).toBeNull();
+    });
+
+    it('takes the quantity of a line with named lots from the lots', () => {
+      const { root } = render({ lines: [line(1, { productId: 'p1', tracked: part({ tracking: 'lot', mode: 'existing', lots: [{ lotId: 'l1', quantity: '1,5' }, { lotId: 'l2', quantity: '2' }] }) })], stockTracking: true });
+      expect(root.querySelector('.derived')?.textContent).toContain('WAREHOUSE.LOTS.LINE.DERIVED');
+    });
+
+    it('does not offer to add up two lines when the second is of a tracked product', () => {
+      const { root, button } = render({ lines: [line(1, { productId: 'p1' }), line(2, { productId: 'p1', tracked: part({ tracking: 'lot' }) })], stockTracking: true });
+      expect(root.querySelector('.duplicate')).not.toBeNull();
+      expect(button('WAREHOUSE.LINES.MERGE')).toBeUndefined();
+      expect(button('WAREHOUSE.LINES.CLEAR_PRODUCT')).toBeDefined();
+    });
+
+    it('does not offer to add up two lines when the first is of a tracked product', () => {
+      const { button } = render({ lines: [line(1, { productId: 'p1', tracked: part({ tracking: 'lot' }) }), line(2, { productId: 'p1' })], stockTracking: true });
+      expect(button('WAREHOUSE.LINES.MERGE')).toBeUndefined();
+    });
+
+    it('offers to add up two lines of a product that is not tracked', () => {
+      expect(render({ lines: [line(1, { productId: 'p1' }), line(2, { productId: 'p1' })], stockTracking: true }).button('WAREHOUSE.LINES.MERGE')).toBeDefined();
+    });
+
+    it('shows the refusal of the server under the lots of the line, and the problem once the line was touched', () => {
+      const { fixture, fields } = render({ lines: [line(1, { productId: 'p1', tracked: part({ serials: ['refused'] }) })], stockTracking: true });
+      const component = tracking(fixture)[0].componentInstance;
+      expect(component.serverError()).toBe('Matricola già in giacenza');
+      expect(component.showIssue()).toBe(false);
+      fields[0].tracked().markAsTouched();
+      fixture.detectChanges();
+      expect(component.showIssue()).toBe(true);
+    });
+
+    it('moves the focus to the first quantity that is typed when the neighbour has none', () => {
+      const derived = part({ serials: ['A1'] });
+      const { root, fixture } = render({ lines: [line(1, { tracked: derived }), line(2, { tracked: derived }), line(3)] });
+      document.body.appendChild(root);
+      const removes = () => [...root.querySelectorAll<HTMLButtonElement>('article .head button')];
+      removes()[0].click();
+      expect(document.activeElement).toBe(root.querySelector('input[inputmode="decimal"]'));
+      removes()[2].click();
+      expect(document.activeElement).toBe(root.querySelector('input[inputmode="decimal"]'));
+      root.remove();
+      fixture.destroy();
+    });
+
+    it('moves no focus when no line has a quantity to type', () => {
+      const derived = part({ serials: ['A1'] });
+      const { root, fixture, emitted } = render({ lines: [line(1, { tracked: derived }), line(2, { tracked: derived })] });
+      document.body.appendChild(root);
+      root.querySelectorAll<HTMLButtonElement>('article .head button')[0].click();
+      expect(emitted.remove).toHaveBeenCalledWith(0);
+      root.remove();
+      fixture.destroy();
+    });
+
+    it('shows no box of information when it is turned off', () => {
+      expect(render({ lines: [line(1, { productId: 'p1' })], groupId: 'g1', showInfo: false }).root.querySelector('fc-product-info')).toBeNull();
+    });
   });
 });

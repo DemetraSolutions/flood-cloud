@@ -1,5 +1,42 @@
 # Changelog
 
+## 0.12.0
+
+Chiave derivata per i QR variabili (passo PG7, `doc/Tasks.md` §9-quattuorvicies.3-novies). **Breaking per la regola** (nessun QR è ancora in produzione).
+
+- Il `secret` di `GET/POST /store-context/table-qr` è ora la **chiave dinamica** `K_dyn = HMAC-SHA256(K, enc("flood-table-qr-dynamic-key", "1"))`, derivata dal cloud: `StoreTableQrKey` la usa **direttamente** (nessuna derivazione nella cassa, che non ha mai `K`) e il tag dinamico è `HMAC(K_dyn, enc("flood-table-qr", "1", "dynamic", kid, tableId, billId))[0..16)`. La cassa ha solo una chiave per i codici variabili: non può fare i codici fissi né i riferimenti dei conti.
+- Test: i vettori dinamici usano `dynamicKey` di ogni voce di `backend/test/fixtures/table-qr-vectors.json`; i fissi restano sulla regola interna con `K`; un test controlla la derivazione `K` -> `dynamicKey` (`tableQrDynamicKey`, interna).
+- `storeSdkVersion` 0.12.0.
+
+## 0.11.0
+
+QR dei tavoli e pagamenti dal tavolo (passi PG4-PG6), `doc/Store-API.md` §4.19 e §4.20.
+
+- **SHA-256 e HMAC-SHA-256 nella libreria** (`sha256.dart`, interna; nessun pacchetto): vettori FIPS 180-4 (vuoto, `abc`, 448 e 896 bit, un milione di `a`, confini del padding) e RFC 4231 casi 1-7 (troncamento e chiavi lunghe) in `test/sha256_test.dart`; confronto dei tag a tempo costante.
+- `client.tableQr` (`StoreTableQr`): `read({roomId, limit, cursor})` -> `StoreTableQrState` (`StoreTableQrOff`, `StoreTableQrDynamic` con la chiave, `StoreTableQrKeyMissing`, `StoreTableQrStatic` con gli URL dei QR fissi a pagine) e `createKey()` -> `StoreTableQrKeyResult` (`created`: `201`/`200`, idempotente).
+- `StoreTableQrKey`: la regola del QR variabile in funzioni pure e offline, `dynamicCode`, `dynamicUrl`, `verifyDynamicCode` (`enc` con prefissi di lunghezza u16 in UTF-8, tag HMAC troncato a 16 byte, codice `base64url(0x01 || kid || tag)` di 34 caratteri). `StoreTableQrInputException` (`StoreTableQrProblem`: `tableIdInvalid`, `subTable`, `billIdInvalid`; `tableId` e `billId` devono essere `^[A-Za-z0-9_-]{1,64}$` e un sottotavolo non ha codice; il vettore `Tavolo_è-9` è riprodotto dalla sola regola interna) quando non va mostrato alcun codice. Test su **tutti** i vettori di `backend/test/fixtures/table-qr-vectors.json` (letto dal monorepo, non copiato: un'unica fonte; il test fallisce se manca) e anche sui fissi.
+- Sicurezza: `hmacSha256` azzera i propri buffer (solo VM, interi a 64 bit); `wipe()` azzera solo la copia della libreria; `baseUrl` solo `https` senza query, frammento o credenziali; `lines` malformate sono `FormatException`; `StoreEvent.tryTablePayment`; `StoreTableQrEventTypes` (`tableQrKey.rotated`, `tableQr.tableRegenerated`); le etichette dei percorsi negli errori tengono fissi `capability`, `outcome`, `key` anche dopo una collezione.
+- **Il segreto non esce mai**: `StoreTableQrKey` lo tiene solo in memoria, nessun `toString`, errore o messaggio lo contiene (`exportSecret()` solo per il deposito sicuro del sistema, `wipe()` lo azzera).
+- `client.tablePayments` (`StoreTablePayments`): `capability()`, `setCapability(bool)`, `get(id)`, `pending({limit, cursor})`, `allPending()` (tutte le pagine, al più `StoreTablePayments.maxPages`, cursore ripetuto = `StoreUnexpectedResponseException`), `reportApplied(id)` e `reportRejected(id, StoreTablePaymentRejection)`. Modelli `StoreTablePayment` (`needsApplying`, `isHeld`, `isGone`, `amountEuro`, `tipEuro`), `StoreTablePaymentLine`, `StoreTablePaymentOutcome`, costanti `TablePaymentStatuses`.
+- Eventi: `StoreTablePaymentEventTypes` e, su `StoreEvent`, `isTablePaymentEvent` e `tablePayment` (legge `current` come pagamento; i tipi e i generi sconosciuti non rompono il consumatore). `StoreConflictException.isOutcomeAlreadySet` e `isNotConfirmed` (`409` dell'esito).
+- `storeSdkVersion` 0.11.0 (i test della versione negli altri file sono aggiornati). README: sezione "QR dei tavoli e pagamenti dal tavolo" con le regole del contratto §4.20 (`cloudPaymentId`, riga `000-tip`, prima lo stato del tavolo poi l'esito, mai due volte, avviso sulle trattenute vive, `released` si rilegge).
+
+## 0.10.0
+
+Lotti, matricole e scansione (passo LT6, D-42), `doc/Store-API.md` §4.9 e §4.11.
+
+- `client.catalog.lots(productId, {includeEmpty = false})` -> `StoreProductLots`: `lots` (`StoreProductLot`: `id`, `code`, `expiry` `YYYY-MM-DD`, `expired`, `barcode`, `stock` per deposito del proprio punto vendita, `quantity`) in ordine di consumo e `unassigned` (giacenza senza lotto). `byCode` (senza distinguere maiuscole) e `byBarcode`. `422` `notLotTracked` per un prodotto non a lotti.
+- `client.catalog.serials(productId, {number})` -> `List<StoreSerialInStock>` (`number`, `storageId`, `insertDate`), solo il proprio punto vendita; `422` `notSerialTracked`.
+- `client.catalog.scan(code)` -> `StoreScanResult` (`kind`, `product`, `ambiguous`, `gs1`, `lot`, `lotUnknown`, `lotMissing`, `lotIgnored`, `expiryMismatch`, `serial`, `serialInStock`). Un codice di nessun prodotto e' un esito normale. Il codice (1-256 caratteri, nessun carattere di controllo tranne GS) e' controllato prima dell'invio (`ArgumentError`, il valore non compare).
+- `StoreProduct.tracking` (`StoreTracking`: `none`, `lot`, `lotExpiry`, `serial`; assente = `none`, un valore sconosciuto = `unknown`). I barcode dei lotti non sono in `barcodes`: si leggono con `lots` (campo `barcode`).
+- Righe di vendita in lettura: `StoreSaleLine.lot` (`StoreLineLot`) e `serials`; `StoreSaleRefundLine.serials`. In scrittura i corpi restano `Json`: `lot` e `serials` nelle righe di `createSale`/`updateSale` e `serials` nei prodotti di `refundSale` passano cosi' come sono (`StoreLineLot.toJson()`).
+- **Lettore GS1 in Dart** (`gs1.dart`, la cassa legge i codici offline): `parseGs1(input, now)` -> `Gs1Data` | `Gs1Failure` | `null` (non GS1), `gtinCandidates`, `gs1CheckDigit`, `hasValidCheckDigit`, `Gs1ErrorCode`. Stessi AI, forme, codici d'errore e vettori di prova del backend (`backend/src/shared/gs1/gs1.ts`, test portati in `test/gs1_test.dart`).
+- `chooseLot({scanned, lots, now})` -> `StoreLotChoice` (funzione pura, precedenza della decisione 6): lotto GS1 per codice (senza distinguere maiuscole) -> `{id}`; codice di lotto sconosciuto -> `{code, expiry}` (il cloud lo mette nella giacenza senza lotto con l'anomalia `lotUnknown`); barcode di un lotto -> `{id}`; altrimenti nessun lotto. `expired` e `expiryMismatch` sono segnalazioni: la libreria non rifiuta mai un lotto scaduto.
+- `serialProblemOf({quantity, serials, conversionRatio})` -> `StoreSerialProblem?` (`serialsRequired`, `serialQuantity`): la regola del cloud per i prodotti con matricole, da applicare prima di inviare la vendita.
+- Errori: `StoreValidationException.gs1Issue` (`Gs1ErrorCode`), `gs1Ai` e `trackingIssue` (`StoreTrackingIssues`: `notLotTracked`, `notSerialTracked`, `serialsRequired`, `serialQuantity`, `serialsNotInLine`, `tooManySerials`); `StoreErrorDetail.ai` (`meta.ai`).
+- La normalizzazione Unicode NFC non e' nella libreria standard di Dart: i codici GS1 sono ASCII e i codici dei lotti sono gia' NFC nel cloud; le matricole scritte dalla cassa vanno passate normalizzate dall'applicazione.
+- `storeSdkVersion` 0.10.0. README: sezione "Lotti, matricole e scansione".
+
 ## 0.9.0
 
 Magazzino, **sola lettura** (fase SD9, D-40), `doc/Store-API.md` §4.15.

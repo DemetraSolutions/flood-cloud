@@ -12,6 +12,9 @@ import { ACTIVITY_EVENTS_INDEXES } from './activity-events-schema.ts';
 import { BILLING_CLOSURES_INDEXES } from './billing-closures-schema.ts';
 import { DEALERS_INDEXES } from './dealers-schema.ts';
 import { SETTINGS_INDEXES } from './settings-schema.ts';
+import { TABLE_PAYMENT_PROVIDERS_INDEXES, TABLE_PAYMENT_REFS_INDEXES } from './table-payments-schema.ts';
+import { TABLE_QR_KEYS_INDEXES } from './table-qr-schema.ts';
+import { INTEGRATOR_ASSERTION_JTIS_INDEXES, INTEGRATOR_GRANTS_INDEXES, INTEGRATOR_PROOF_JTIS_INDEXES, INTEGRATOR_TOKENS_INDEXES, INTEGRATORS_INDEXES } from './integrators-schema.ts';
 import { MCP_OAUTH_CLIENTS_INDEXES, MCP_OAUTH_GRANTS_INDEXES, MCP_OAUTH_REQUESTS_INDEXES } from './mcp-oauth-schema.ts';
 import { MCP_TOKENS_INDEXES } from './mcp-tokens-schema.ts';
 import { SESSIONS_INDEXES } from './sessions-schema.ts';
@@ -352,10 +355,10 @@ export const PRODUCTS_STOCK_LEAVES: readonly string[] = Object.freeze(['min', 'm
 
 /**
  * Keys of a legacy `products` document that a new document has and a modification never writes (`quantity` is the empty stock of a new document, of which a modification writes only the {@link PRODUCTS_STOCK_LEAVES} leaves; `lastAveragePrice` is the zeroed cost the legacy writes in an insert and the warehouse then maintains;
- * `tags`, `related` and `parentId` are always empty and nothing reads them). Apart from `quantity` and `lastAveragePrice`, which are shown but never written as a whole, they are never read, and none of them is part of the
+ * `tags`, `related` and `parentId` are always empty and nothing reads them; `serials` is the list of serial numbers in stock (D-42), moved only by the stock service). Apart from `quantity`, `lastAveragePrice` and `serials`, which are shown but never written as a whole, they are never read, and none of them is part of the
  * version of a product.
  */
-export const PRODUCTS_INSERT_ONLY_FIELDS: readonly string[] = Object.freeze(['quantity', 'lastAveragePrice', 'tags', 'related', 'parentId']);
+export const PRODUCTS_INSERT_ONLY_FIELDS: readonly string[] = Object.freeze(['quantity', 'lastAveragePrice', 'serials', 'tags', 'related', 'parentId']);
 
 /**
  * Fields of the legacy `products` documents of a group database (step C3) this backend writes: whole new documents inserted by `POST /v1/groups/{groupId}/products` in the shape the legacy writes, and
@@ -363,7 +366,9 @@ export const PRODUCTS_INSERT_ONLY_FIELDS: readonly string[] = Object.freeze(['qu
  * `updateDate`). The containers (`availability`, `variant`, `modularBundle`, `colors.pos`, `shippingInfo`, `roomsSettings`, `integrations`) are owned leaf by leaf, `medias` below
  * `medias.images` (the two containers are listed for a document that has neither), the {@link PRODUCTS_OWNED_TREES} are owned with everything below them, and `quantity` only at the
  * {@link PRODUCTS_STOCK_LEAVES} of a storage of a place: the warehouse owns the quantities (`quantity.*.*.value`, moved only by the stock service with `$inc`) and the cost, and no write of the catalog reaches them. The keys of {@link PRODUCTS_INSERT_ONLY_FIELDS} are written in
- * a new document only. Every key a document has that is not listed (the unknown ones of the POS and of the integrations) stays untouched. No index.
+ * a new document only. The tracking of lots and serial numbers (D-42, step LT, an exception to the rule of the new fields: the groups that use it have no legacy client) adds `tracking` (`lot`, `lotExpiry` or `serial`, absent for none) and `lots` (the
+ * master data of the lots of the product, `{ _id, code, expiry, supplierId, insertDate, updateDate }`), written whole by the catalog and the lot routes, and the barcode of a lot is a row of `barcode` with `lotId` in addition, which every writer of `barcode` keeps. `serials` (the serial numbers in
+ * stock) and `quantity.*.*.lots` (the stock of each lot) are the stock service's (step LT2), never written here. Every key a document has that is not listed (the unknown ones of the POS and of the integrations) stays untouched. No index.
  */
 export const PRODUCTS_OWNED_FIELDS: readonly string[] = Object.freeze([
   'type',
@@ -435,6 +440,8 @@ export const PRODUCTS_OWNED_FIELDS: readonly string[] = Object.freeze([
   'integrations.yellgo',
   'integrations.leggimenu',
   'featured',
+  'tracking',
+  'lots',
   'status',
   'trash',
   'trashDate',
@@ -844,6 +851,17 @@ export const COLLECTIONS = {
     // The public API keys of the groups (step 9A), hashes only, and the daily usage counters of each key and route. Ours alone: the legacy knows nothing of them.
     apiKeys: { ownership: 'new', indexes: API_KEYS_INDEXES },
     apiUsage: { ownership: 'new', indexes: API_USAGE_INDEXES },
+    // The platform integrators (`/partner/v1`): the registry with their public keys, what the groups granted them, their access tokens (hashes, five minutes) and the used assertion ids (single use). Ours alone.
+    integrators: { ownership: 'new', indexes: INTEGRATORS_INDEXES },
+    integratorGrants: { ownership: 'new', indexes: INTEGRATOR_GRANTS_INDEXES },
+    integratorTokens: { ownership: 'new', indexes: INTEGRATOR_TOKENS_INDEXES },
+    integratorAssertionJtis: { ownership: 'new', indexes: INTEGRATOR_ASSERTION_JTIS_INDEXES },
+    integratorProofJtis: { ownership: 'new', indexes: INTEGRATOR_PROOF_JTIS_INDEXES },
+    // The keys of the QR codes of the tables (step PG2): one active key per place, its secret encrypted with the KEK of the server, and the generation of each table. The code finds its group through the key, so it is in the common database. Ours alone.
+    tableQrKeys: { ownership: 'new', indexes: TABLE_QR_KEYS_INDEXES },
+    // Where a payment of a table lives (step PG4): `{ _id: paymentId, groupId, placeId, integratorId, createdAt }`, so an operation that names only the id of a payment finds its group. Written when a hold is made, read by every operation on a payment, deleted with the group. Ours alone.
+    tablePaymentRefs: { ownership: 'new', indexes: TABLE_PAYMENT_REFS_INDEXES },
+    tablePaymentProviders: { ownership: 'new', indexes: TABLE_PAYMENT_PROVIDERS_INDEXES },
     // The national tobacco price list (step T3): replaced as a whole by the import, read by the list; the legacy writes it too (same documents), so no unique index.
     tobaccos: {
       ownership: 'legacy-write',
@@ -908,6 +926,9 @@ export const COLLECTIONS = {
     store_event_counters: { ownership: 'new' },
     store_events: { ownership: 'new' },
     document_counters: { ownership: 'new' },
+    // The payments of the tables from the platform integrators (step PG4): `table_payments` holds one document per payment (the hold, what the integrator collected, the outcome of the till), `table_bill_ledgers` one document `{ _id: '<placeId>|<tableId>|<billId>', v }` per bill that ever had one, incremented by every transaction that touches the payments of the bill (it serializes them). No personal data. Ours alone. Their indexes (the unique ones of the reference and of the provider reference, the ones of the open bill and of the reads by the last change) are created at run time (`modules/table-payments/table-payments.indexes.ts`), never declared here.
+    table_payments: { ownership: 'new' },
+    table_bill_ledgers: { ownership: 'new' },
     // The inventory sessions of the warehouse (step MG5), their counts (one document per counted product) and the resets of a storage (step MG6, the persistent job). Their indexes are created at run time by `modules/warehouse/warehouse-inventory.indexes.ts` and `warehouse-reset.indexes.ts`.
     warehouse_inventories: { ownership: 'new' },
     warehouse_inventory_counts: { ownership: 'new' },

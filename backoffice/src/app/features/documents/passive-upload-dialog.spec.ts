@@ -24,6 +24,19 @@ const plain = (text: string) => text.replace(/ /g, ' ');
 interface Options {
   permissions?: string[];
   places?: { id: string; name: string; companyId: string | null }[];
+  /** The group tracks the stock. */
+  tracked?: boolean;
+}
+
+/** Enters serial numbers one by one in the serial list, as a scanner does (the number, then Enter). */
+async function scan(page: { root: HTMLElement; view: () => Promise<void> }, serials: string[]): Promise<void> {
+  for (const serial of serials) {
+    const control = page.root.querySelector<HTMLInputElement>('fc-serial-list input')!;
+    control.value = serial;
+    control.dispatchEvent(new Event('input'));
+    control.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+    await page.view();
+  }
 }
 
 function render(options: Options = {}) {
@@ -35,7 +48,7 @@ function render(options: Options = {}) {
   signIn({
     role: 'SA',
     permissions: options.permissions ?? ['documents:write', 'products:read', 'places:read', 'groups:read'],
-    groupFeatures: fakeFeatureFlags(false, { warehouse: true }),
+    groupFeatures: fakeFeatureFlags(false, { warehouse: true, stockTracking: options.tracked === true }),
   });
   vi.spyOn(TestBed.inject(ReferenceStore), 'page').mockImplementation(() =>
     Promise.resolve({
@@ -488,6 +501,94 @@ describe('PassiveUploadDialog', () => {
       box.dispatchEvent(new Event('change'));
       await view();
     };
+
+    describe('lots and serial numbers', () => {
+      const PRODUCT = `${API}/v1/groups/${GROUP}/products/p1`;
+      const tracked = async (tracking = 'lot', unload = false, options: Options = { tracked: true }) => {
+        const page = render(options);
+        const preview = withWarehouse();
+        await page.open(unload ? { ...preview, invoice: { ...preview.invoice, documentType: 'TD04' } } : preview);
+        await page.choose('DOCUMENTS.PASSIVE.PLACE', PLACE);
+        await toggle(page.root, page.view);
+        await stockReads(page.view, { items: [{ id: 's1', name: 'Magazzino 1' }] });
+        backend().expectOne(PRODUCT).flush({ data: { tracking } });
+        await page.view();
+        if (tracking === 'lot') {
+          backend().expectOne(`${PRODUCT}/lots`).flush({ data: [{ id: 'l1', code: 'A', expiry: null }] });
+          await page.view();
+        }
+        return page;
+      };
+
+      it('asks for the lot of a tracked line and sends it with the registration', async () => {
+        const page = await tracked();
+        expect(page.root.querySelector('fc-line-stock')).not.toBeNull();
+        expect(page.text()).toContain('DOCUMENTS.LOTS.LOAD_MESSAGE');
+        await page.register();
+        backend().expectNone((r) => r.url === BASE);
+        expect(page.root.querySelector('fc-form-error')?.textContent).toContain('DOCUMENTS.LOTS.FIX_LINES');
+        expect(page.root.querySelector('.line .error span')?.textContent).toBe('DOCUMENTS.EDITOR.ISSUE.LOT_REQUIRED');
+        await page.choose('DOCUMENTS.LOTS.LOT', 'l1');
+        await page.register();
+        const request = page.create();
+        expect(JSON.parse((request.request.body as FormData).get('data') as string)).toMatchObject({ loadStock: true, lines: [{ index: 0, lots: [{ lotId: 'l1', quantity: 2 }] }] });
+        request.flush({ data: fakeDocument() }, { status: 201, statusText: 'Created' });
+        await page.view();
+      });
+
+      it('lets a credit note of the supplier leave the lot to the warehouse', async () => {
+        const page = await tracked('lot', true);
+        expect(page.text()).toContain('DOCUMENTS.LOTS.UNLOAD_MESSAGE');
+        await page.register();
+        const request = page.create();
+        expect(JSON.parse((request.request.body as FormData).get('data') as string)).not.toHaveProperty('lines');
+        request.flush({ data: fakeDocument() }, { status: 201, statusText: 'Created' });
+        await page.view();
+      });
+
+      it('puts the refusal of the stock on the line it names', async () => {
+        const page = await tracked('serial');
+        await scan(page, ['S1', 'S2']);
+        await page.register();
+        page.create().flush(errorBody('CONFLICT', [{ field: 'data.lines.0.serials', issue: 'serialInStock' }]), { status: 409, statusText: 'x' });
+        await page.view();
+        expect(page.root.querySelector('fc-form-error')?.textContent).toContain('DOCUMENTS.LOTS.STOCK_REFUSED');
+        expect(page.root.querySelector('.line .error span')?.textContent).toBe('DOCUMENTS.EDITOR.ISSUE.SERIAL_IN_STOCK');
+      });
+
+      it('has no line to ask about before a file is read, and ignores a refusal of a position that was not sent', async () => {
+        const page = render({ tracked: true });
+        expect((page.fixture.componentInstance as unknown as Record<string, () => unknown>)['stockLines']()).toEqual([]);
+        TestBed.resetTestingModule();
+        const tracked_ = await tracked('serial');
+        await scan(tracked_, ['S1', 'S2']);
+        await tracked_.register();
+        tracked_.create().flush(errorBody('CONFLICT', [{ field: 'data.lines.9.serials', issue: 'serialInStock' }]), { status: 409, statusText: 'x' });
+        await tracked_.view();
+        expect(tracked_.root.querySelector('.line .error span')).toBeNull();
+      });
+
+      it('does not read the products of a user who cannot read them', async () => {
+        const page = render({ tracked: true, permissions: ['documents:write', 'places:read', 'groups:read'] });
+        await page.open(withWarehouse());
+        await page.choose('DOCUMENTS.PASSIVE.PLACE', PLACE);
+        await toggle(page.root, page.view);
+        await stockReads(page.view, { items: [{ id: 's1', name: 'Magazzino 1' }] });
+        backend().expectNone(PRODUCT);
+        expect(page.root.querySelector('fc-line-stock')).toBeNull();
+      });
+
+      it('says when the lots and the serial numbers could not be read', async () => {
+        const page = render({ tracked: true });
+        await page.open(withWarehouse());
+        await page.choose('DOCUMENTS.PASSIVE.PLACE', PLACE);
+        await toggle(page.root, page.view);
+        await stockReads(page.view, { items: [{ id: 's1', name: 'Magazzino 1' }] });
+        backend().expectOne(PRODUCT).flush(errorBody('INTERNAL_ERROR'), { status: 500, statusText: 'x' });
+        await page.view();
+        expect(page.root.textContent).toContain('DOCUMENTS.LOTS.TRACKING_FAILED');
+      });
+    });
 
     it('is not offered when the group does not have the warehouse', async () => {
       const { open, root } = render();

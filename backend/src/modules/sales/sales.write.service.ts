@@ -47,6 +47,8 @@ import {
   paymentFields,
   refundEntryOf,
   refundLineProblems,
+  refundSerialsOf,
+  returnedSerialsByLine,
   recordOf,
   refillOf,
   refillReturnedOf,
@@ -57,6 +59,7 @@ import {
   versionOf,
 } from './sales.document.ts';
 import type { SaleActor, SaleAnomaly } from './sales.document.ts';
+import type { CatalogProduct } from './sales.lines.ts';
 import { buildInvoiceDocument, hubOf, invoiceTypeOf, invoiceViewOf, invoiceWindowOf, isHubAllowed, queueRecordOf } from './sales.invoice.ts';
 import type { InvoiceGuard } from './sales.invoice.guard.ts';
 import { reduceInvoiceXml, withDeliveryNotes } from './sales.invoice.xml.ts';
@@ -578,7 +581,7 @@ export function createSalesWriteService(deps: SalesWriteDeps): SalesWriteService
     if (recordOf(sale['floodCloud'])['noWarehouse'] === true) {
       return null;
     }
-    const { unload, load } = stockEntriesOf(listOf(sale['products']), returnedByLine(sale));
+    const { unload, load } = stockEntriesOf(listOf(sale['products']), returnedByLine(sale), returnedSerialsByLine(sale));
     // The warehouse an invoice of the backoffice chose (step DOC4a): the same one for every operation of the sale.
     const chosen = recordOf(recordOf(sale['floodCloud'])['warehouse']);
     const storageId = objectIdOrNull(chosen['storageId']);
@@ -684,6 +687,17 @@ export function createSalesWriteService(deps: SalesWriteDeps): SalesWriteService
         operations: [...operations, { kind: options.operation, at: options.at, by: actorOf(ctx), ref: options.reference }].slice(-MAX_KEPT),
       },
     };
+  };
+
+  /** Whether the group tracks lots and serial numbers for these products: read only when some product of the catalog is tracked and kept in stock (a group with none costs no read). */
+  const trackingOn = async (tx: Tx, ctx: SalesWriteContext, catalog: ReadonlyMap<string, CatalogProduct>): Promise<boolean> =>
+    [...catalog.values()].some((product) => product.warehouse && product.tracking !== undefined && product.tracking !== 'none') && (await tx.stock.setup(ctx.caller, ctx.access)).stockTracking === true;
+
+  /** The only thing a sale is refused for (step LT3): the serial numbers of a sold line of a product tracked by serial number. */
+  const refuseSerials = (problems: readonly ErrorDetail[]): void => {
+    if (problems.length > 0) {
+      throw new AppError('VALIDATION_ERROR', { details: problems });
+    }
   };
 
   /** Reads a sale of the point of sale and checks the version the caller read, unless `isReplay` says the request repeats a write already made (it writes nothing, so it is answered with the first outcome whatever version the caller holds). */
@@ -816,7 +830,8 @@ export function createSalesWriteService(deps: SalesWriteDeps): SalesWriteService
       const contact = body.customer === undefined || body.customer === null ? null : await tx.repo.findContact(ctx.caller, ctx.access, body.customer.contactId);
       const operator = await operatorOf(ctx, body.operatorId);
       const id = newId();
-      const built = buildSale({ body, id, companyId: ctx.companyId, placeId: ctx.placeId, userId: operator.userId, now: at, catalog, contact, customerNamed: body.customer !== undefined && body.customer !== null, createdBy: actorOf(ctx), operatorAnomalies: operator.anomalies });
+      const built = buildSale({ body, id, companyId: ctx.companyId, placeId: ctx.placeId, userId: operator.userId, now: at, catalog, contact, customerNamed: body.customer !== undefined && body.customer !== null, createdBy: actorOf(ctx), operatorAnomalies: operator.anomalies, stockTracking: await trackingOn(tx, ctx, catalog) });
+      refuseSerials(built.serialProblems);
       const check = serverCheckOf(built.sale, built.lineIssues, at, { engine: extras.totalsBy === 'server', splitPayment: extras.splitPayment === true });
       const sale: Document = {
         ...built.sale,
@@ -986,7 +1001,10 @@ export function createSalesWriteService(deps: SalesWriteDeps): SalesWriteService
         const body = revision.body;
         const catalog = new Map((revision.lines ? await tx.repo.findCatalog(ctx.caller, ctx.access, productIdsOf(body.products)) : []).map((product) => [product._id.toHexString(), product]));
         const customer = recordOf(sale['customer']);
-        const built = buildSale({ body, id, companyId: ctx.companyId, placeId: ctx.placeId, userId: objectIdOrNull(sale['userId']), now: at, catalog, contact: Object.keys(customer).length === 0 ? null : { copy: customer, trashed: false }, customerNamed: true, createdBy: actorOf(ctx), operatorAnomalies: [] });
+        const built = buildSale({ body, id, companyId: ctx.companyId, placeId: ctx.placeId, userId: objectIdOrNull(sale['userId']), now: at, catalog, contact: Object.keys(customer).length === 0 ? null : { copy: customer, trashed: false }, customerNamed: true, createdBy: actorOf(ctx), operatorAnomalies: [], stockTracking: await trackingOn(tx, ctx, catalog) });
+        if (revision.lines) {
+          refuseSerials(built.serialProblems);
+        }
         refuseIf(ctx, built.anomalies.some((anomaly) => anomaly.code === 'refillNotCovered'), 'payments', 'refillNotCovered');
         const keys = [...REVISED_HEADER_FIELDS, ...(revision.lines ? REVISED_LINE_FIELDS : [])];
         const set: Document = { ...Object.fromEntries(keys.map((key) => [key, built.sale[key]])), updateDate: at };
@@ -1039,6 +1057,7 @@ export function createSalesWriteService(deps: SalesWriteDeps): SalesWriteService
         if (problems.length > 0) {
           throw new AppError('VALIDATION_ERROR', { details: problems.map((field) => ({ field, issue: 'incorrect' })) });
         }
+        refuseSerials(refundSerialsOf(found, body).problems);
         const operator = await operatorOf(ctx, body.operatorId);
         const sale = await adopted(tx, ctx, found, at);
         const { entry, exceeds } = refundEntryOf(sale, body, operator.userId);

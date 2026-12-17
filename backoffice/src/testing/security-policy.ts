@@ -9,6 +9,12 @@ export const POLICY: SecurityPolicy = {
   nonBrowserRequests: 'report',
   sustainedLimits: 'report',
   mcpTokens: 'disabled',
-  sources: { nonBrowserRequests: 'default', sustainedLimits: 'default', mcpTokens: 'default' },
+  partnerApi: 'enabled',
+  sources: {
+    nonBrowserRequests: 'default',
+    sustainedLimits: 'default',
+    mcpTokens: 'default',
+    partnerApi: 'default',
+  },
   limits: { perMinute: 300, perHour: 2000, perDay: 10000 },
 };

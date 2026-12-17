@@ -38,7 +38,8 @@ export const WAREHOUSE_STORAGE_INDEX = 'placeId_1_storageId_1_date_-1__id_-1';
  *   and the recomputation of the stock reads the same index (it runs after the movements before the cutoff are gone, so the storage holds only the few movements written meanwhile);
  * - the movements **the legacy wrote for a sale or for a document** (`legacyState` and `hasDocumentMovements` of `stock.repository.ts`: the first change, refund or cancellation of a sale of the legacy, the change and the deletion of a document): `saleId` and `documentId`, both **partial**.
  *   The legacy writes `saleId: null` on every movement that is not of a sale, so the index of the sale holds only the movements whose `saleId` is an id (`$gt` the smallest ObjectId: the type bracketing of the comparison keeps `null` and any other type out), and an equality on an id implies that condition;
- *   the one of the document holds only the movements that have the field. Both verified with `explain` (an `IXSCAN` on the partial index, no `COLLSCAN`).
+ *   the one of the document holds only the movements that have the field. Both verified with `explain` (an `IXSCAN` on the partial index, no `COLLSCAN`);
+ * - the **traceability** of a lot or of a serial number (step LT4, `GET .../warehouse/traceability`): `records.lot.id` and `records.serials`, then the order of the list, both **partial** (only the movements that moved a lot or a serial number have the field, a small part of the collection), so the movements of a lot or of a number are read newest first in index order and stop at the limit. Verified with `explain`.
  */
 export const WAREHOUSE_INDEXES: readonly WarehouseIndex[] = Object.freeze([
   listIndex([], 'date_-1__id_-1'),
@@ -50,6 +51,8 @@ export const WAREHOUSE_INDEXES: readonly WarehouseIndex[] = Object.freeze([
   listIndex(['records.product._id'], 'records.product._id_1_date_-1__id_-1'),
   Object.freeze({ key: Object.freeze({ 'records.product._id': 1 as const, date: -1 as const }), name: 'records.product._id_1_date_-1_loads', partial: Object.freeze({ type: 'L' }) }),
   listIndex(['floodCloud.inventory.id'], 'floodCloud.inventory.id_1_date_-1__id_-1', exists('floodCloud.inventory.id')),
+  listIndex(['records.lot.id'], 'records.lot.id_1_date_-1__id_-1_partial', exists('records.lot.id')),
+  listIndex(['records.serials'], 'records.serials_1_date_-1__id_-1_partial', exists('records.serials')),
   Object.freeze({ key: Object.freeze({ saleId: 1 as const }), name: 'saleId_1_partial', partial: Object.freeze({ saleId: Object.freeze({ $gt: SMALLEST_OBJECT_ID }) }) }),
   Object.freeze({ key: Object.freeze({ documentId: 1 as const }), name: 'documentId_1_partial', partial: exists('documentId') }),
 ]);

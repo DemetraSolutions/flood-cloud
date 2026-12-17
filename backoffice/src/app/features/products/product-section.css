@@ -148,3 +148,36 @@ ul.rows > li:has(> fieldset) {
   padding: 0;
   border: 0;
 }
+
+/* The lots of a product: a card each, the name of the lot beside its badges. */
+.lot-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.lot-head h3 {
+  margin: 0;
+  font-size: var(--font-size-md, 1rem);
+  overflow-wrap: anywhere;
+}
+
+ul.stock-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.unassigned {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.unassigned h3 {
+  margin: 0;
+}

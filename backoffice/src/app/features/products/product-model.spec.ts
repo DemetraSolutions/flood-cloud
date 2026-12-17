@@ -563,6 +563,34 @@ describe('modelChanged', () => {
   });
 });
 
+describe('tracking of lots and serial numbers', () => {
+  const withTracking = (tracking: Product['tracking'], barcodes: Product['barcodes']) =>
+    toModel({ ...FULL, tracking, barcodes }, LANGUAGES, DEFAULTS);
+
+  it('shows none for a product that never had one, and the stored one otherwise', () => {
+    expect(sparseModel().core.tracking).toBe('none');
+    expect(withTracking('lotExpiry', []).core.tracking).toBe('lotExpiry');
+  });
+
+  it('leaves out the barcodes of the lots, keeping those that belong to the product', () => {
+    const model = withTracking('lot', [
+      { value: 'own', saleQuantity: null },
+      { value: 'lot-a', saleQuantity: null, lotId: 'l1' },
+      { value: 'lot-null', saleQuantity: null, lotId: null },
+    ]);
+    expect(model.core.barcodes.map((barcode) => barcode.value)).toEqual(['own', 'lot-null']);
+  });
+
+  it('sends the tracking only with both the warehouse and the tracking feature', () => {
+    const model = edited((m) => (m.core.tracking = 'serial'));
+    const body = (stockTracking: boolean, warehouse: boolean) =>
+      createBody(model, plain({ ...ALL, stockTracking, warehouse }));
+    expect(body(true, true)['tracking']).toBe('serial');
+    expect(body(false, true)).not.toHaveProperty('tracking');
+    expect(body(true, false)).not.toHaveProperty('tracking');
+  });
+});
+
 describe('createBody', () => {
   it('sends everything the user filled in for a group with every feature', () => {
     const model = edited((m) => {

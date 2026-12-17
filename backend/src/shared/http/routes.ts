@@ -3,6 +3,8 @@ import type { RequestHandler, Router } from 'express';
 import { isFeature } from '../../modules/groups/features.ts';
 import type { Feature } from '../../modules/groups/features.ts';
 import { isPermission } from '../security/rbac/permissions.ts';
+import { isIntegratorPermission } from '../security/rbac/integrator-permissions.ts';
+import type { IntegratorPermission } from '../security/rbac/integrator-permissions.ts';
 import { isPublicPermission } from '../security/rbac/public-permissions.ts';
 import type { PublicPermission } from '../security/rbac/public-permissions.ts';
 import type { Permission } from '../security/rbac/permissions.ts';
@@ -13,6 +15,7 @@ import type { RateLimitMount, RateLimitRule } from '../security/rate-limit/rate-
 import type { NonBrowserSignal } from '../security/non-browser-signal.ts';
 import { sustainedRateLimit } from '../security/rate-limit/sustained.ts';
 import { requireApiKeyPermission } from '../security/scope/api-key-guards.ts';
+import { requireIntegratorPermission } from '../security/scope/integrator-guards.ts';
 import { reportCrossGroupAccess, requireApiKeyGroupAccess, requireGroupAccess, requireStoreGroupAccess } from '../security/scope/group-access.ts';
 import type { GroupAccessDeps } from '../security/scope/group-access.ts';
 import { requireFeature } from '../security/scope/require-feature.ts';
@@ -70,7 +73,7 @@ export interface UserAuth {
  * The only path parameters a store route may have: the ids of the entries it reads or writes (the catalog `/store-context/catalog/products/:productId`, the contacts and the loyalty cards). The builder checks each one is the text of
  * an id before anything else of the route runs; the group, the company and the place are never a parameter, they come from the store key.
  */
-export const STORE_PATH_PARAMETERS = Object.freeze(['productId', 'categoryId', 'brandId', 'attributeGroupId', 'contactId', 'cardId', 'saleId', 'documentId', 'movementId'] as const);
+export const STORE_PATH_PARAMETERS = Object.freeze(['productId', 'categoryId', 'brandId', 'attributeGroupId', 'contactId', 'cardId', 'saleId', 'documentId', 'movementId', 'paymentId'] as const);
 
 /**
  * The path parameters of a store route that are text, not ids: the code of a loyalty card (`/store-context/contacts/:contactId/fidelity-cards/:code/points-adjustments`) and the id of a table (`/store-context/table-states/:tableId`, a short text of
@@ -127,8 +130,28 @@ export interface ApiKeyAuth {
   readonly group?: true;
 }
 
+/**
+ * A route of the partner surface (`/partner/v1`), reserved to a platform integrator authenticated with a DPoP-bound `fc_iat_` token. The only kind that surface accepts, and one no other surface accepts: a user token, a store key or a public API key never
+ * authenticates here, and an integrator token never authenticates there. The route names no group: the group of a request is resolved from its path by the grant of the integrator (`resolveIntegratorGrant`), one request at a time.
+ */
+export interface IntegratorAuth {
+  readonly kind: 'integrator';
+  /** Permission of the integrator catalog the integrator must hold at most (`maxPermissions`), or `null` for a route every valid integrator may call (`GET /me`): it is always declared, never left out. */
+  readonly permission: IntegratorPermission | null;
+  /**
+   * `true` on a route that writes: the `jti` of the DPoP proof of the request is recorded once per integrator and a proof that was already used is refused like any other invalid proof (`401 INVALID_DPOP_PROOF`), as a failed authentication
+   * (counted in the failure bucket of the surface, and reported as `dpopProof.replayed`). The builder marks the request before the authentication, which does the recording after every check of the proof and of the token.
+   * Every route of the surface that is not a `GET` declares exactly one of `singleUseProof` and {@link IntegratorAuth.readOnly}: there is no way to forget it.
+   */
+  readonly singleUseProof?: true;
+  /**
+   * `true` on a route that is not a `GET` but only reads (a code in the body of a read, `POST /table-codes/resolution`): the explicit exemption from `singleUseProof`, repeating its proof changes nothing. Never together with `singleUseProof`.
+   */
+  readonly readOnly?: true;
+}
+
 /** Authentication requirement of a route. */
-export type RouteAuth = AnonymousAuth | UserAuth | StoreAuth | ApiKeyAuth;
+export type RouteAuth = AnonymousAuth | UserAuth | StoreAuth | ApiKeyAuth | IntegratorAuth;
 
 /** Declarative description of a route. */
 export interface RouteDefinition {
@@ -180,6 +203,12 @@ export interface RouteDefinition {
  */
 export const SUSTAINED_EXEMPT_ROUTES: ReadonlySet<string> = Object.freeze(new Set(['POST /auth/logout', 'POST /auth/logout-all', 'PUT /me/password', 'PUT /me/pin', 'DELETE /me/sessions/:sessionId', 'DELETE /me/mcp-tokens/:tokenId', 'DELETE /me/mcp-oauth-grants/:grantId']));
 
+/** Marks a request of a `singleUseProof` route of the partner surface, before its authentication, which then records the `jti` of the DPoP proof once. */
+const markSingleUseProof: RequestHandler = (_req, res, next) => {
+  res.locals.singleUseProof = true;
+  next();
+};
+
 /** Body limit applied when a route does not override it. */
 export const DEFAULT_BODY_LIMIT = '100kb';
 
@@ -205,7 +234,7 @@ function normalizePath(path: string): string {
   return lower.length > 1 && lower.endsWith('/') ? lower.slice(0, -1) : lower;
 }
 
-type AuthFields = { kind?: unknown; permission?: unknown; anyPermission?: unknown; group?: unknown; feature?: unknown; allowWithPendingPasswordChange?: unknown; store?: unknown; params?: unknown; text?: unknown; operator?: unknown };
+type AuthFields = { singleUseProof?: unknown; readOnly?: unknown; kind?: unknown; permission?: unknown; anyPermission?: unknown; group?: unknown; feature?: unknown; allowWithPendingPasswordChange?: unknown; store?: unknown; params?: unknown; text?: unknown; operator?: unknown };
 
 /** The problems of a `user` route that declares `store`. */
 function storeProblems(label: string, route: RouteDefinition, auth: AuthFields, options: MountOptions): string[] {
@@ -293,6 +322,33 @@ function apiKeyProblems(label: string, auth: AuthFields, options: MountOptions):
   return problems;
 }
 
+/** The problems of a route of the partner surface (`kind: 'integrator'`): a permission of the integrator catalog or an explicit `null`, and what the chain needs. */
+function integratorProblems(label: string, route: RouteDefinition, auth: AuthFields, options: MountOptions): string[] {
+  const problems: string[] = [];
+  if (auth.permission !== null && !isIntegratorPermission(auth.permission)) {
+    problems.push(`${label}: an integrator route declares a permission of the integrator catalog, or null`);
+  }
+  if (Object.keys(auth).some((name) => name !== 'kind' && name !== 'permission' && name !== 'singleUseProof' && name !== 'readOnly')) {
+    problems.push(`${label}: an integrator route declares nothing but its kind, its permission, singleUseProof and readOnly`);
+  }
+  if ((auth.singleUseProof !== undefined && auth.singleUseProof !== true) || (auth.readOnly !== undefined && auth.readOnly !== true)) {
+    problems.push(`${label}: singleUseProof and readOnly are true or absent`);
+  }
+  if (auth.singleUseProof === true && auth.readOnly === true) {
+    problems.push(`${label}: an integrator route is singleUseProof or readOnly, not both`);
+  }
+  if (route.method !== 'GET' && auth.singleUseProof !== true && auth.readOnly !== true) {
+    problems.push(`${label}: an integrator route that is not a GET declares singleUseProof (it writes) or readOnly (it only reads)`);
+  }
+  if (options.authenticate === undefined) {
+    problems.push(`${label}: integrator route needs an authenticate middleware`);
+  }
+  if (options.rateLimit === undefined) {
+    problems.push(`${label}: integrator route needs the rateLimit dependencies`);
+  }
+  return problems;
+}
+
 /**
  * Checks every route and returns a human-readable list of problems.
  *
@@ -359,6 +415,8 @@ function validateRoutes(routes: readonly RouteDefinition[], options: MountOption
       problems.push(...storeOnlyProblems(label, route, auth, options));
     } else if (auth.kind === 'apiKey') {
       problems.push(...apiKeyProblems(label, auth, options));
+    } else if (auth.kind === 'integrator') {
+      problems.push(...integratorProblems(label, route, auth, options));
     } else {
       problems.push(`${label}: unknown auth kind`);
     }
@@ -368,7 +426,7 @@ function validateRoutes(routes: readonly RouteDefinition[], options: MountOption
     if (auth?.kind === 'anonymous' && auth.store !== undefined) {
       problems.push(`${label}: only user routes can be opened to a store key`);
     }
-    if ((auth?.kind === 'anonymous' || auth?.kind === 'user' || auth?.kind === 'store' || auth?.kind === 'apiKey') && !allowed.includes(auth.kind)) {
+    if ((auth?.kind === 'anonymous' || auth?.kind === 'user' || auth?.kind === 'store' || auth?.kind === 'apiKey' || auth?.kind === 'integrator') && !allowed.includes(auth.kind)) {
       problems.push(`${label}: auth kind "${auth.kind}" is not allowed on this surface`);
     }
     const extra: unknown = route.middleware;
@@ -586,6 +644,9 @@ export function mountRoutes(router: Router, routes: readonly RouteDefinition[], 
     } else if (route.auth.kind === 'apiKey') {
       // The per-key rate limit and the daily quota are the authentication's own (the limits are the key's, not a constant of the rule).
       middleware.push(guardAuthentication(authenticate!, { ...rateLimitOptions!, authFailureRule: rateLimitOptions!.apiKeyAuthFailureRule }), requireApiKeyPermission(route.auth.permission), ...(route.auth.group === true ? [requireApiKeyGroupAccess(groupAccess!.groups)] : []), ...beforeBody);
+    } else if (route.auth.kind === 'integrator') {
+      // The limits of the integrator (per minute, per day) are the authentication's own: they are the integrator's, not a constant of a rule. The failures count in the bucket of the partner surface.
+      middleware.push(...(route.auth.singleUseProof === true ? [markSingleUseProof] : []), guardAuthentication(authenticate!, { ...rateLimitOptions!, authFailureRule: rateLimitOptions!.partnerAuthFailureRule }), requireIntegratorPermission(route.auth.permission), ...beforeBody);
     } else {
       middleware.push(...beforeBody);
     }

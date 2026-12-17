@@ -26,6 +26,16 @@ describe('inventoryFailure', () => {
     expect(inventoryFailure(i18n, fakeApiError(422, 'VALIDATION_ERROR', [{ field: 'counts.3.productId', issue: 'incorrect' }]))).toEqual({ message: 'WAREHOUSE.INVENTORY.ERROR.COUNT_PRODUCT', reread: true });
   });
 
+  it('explains a rejection of the lots or serial numbers of a count with a sentence of its own, without reading again', () => {
+    const rejected = inventoryFailure(i18n, fakeApiError(422, 'VALIDATION_ERROR', [{ field: 'counts.2.lots.0.newLot.code', issue: 'lotCodeTaken' }]));
+    expect(rejected.reread).toBe(false);
+    expect(rejected.message).not.toBe('WAREHOUSE.INVENTORY.ERROR.COUNT_PRODUCT');
+    expect(rejected.message).not.toBe('ERRORS.GENERIC.MESSAGE');
+    expect(inventoryFailure(i18n, fakeApiError(422, 'VALIDATION_ERROR', [{ field: 'counts', issue: 'serialInStock' }])).reread).toBe(false);
+    // a tracked reason on another field is not a count of the session
+    expect(inventoryFailure(i18n, fakeApiError(422, 'VALIDATION_ERROR', [{ field: 'name', issue: 'lotCodeTaken' }])).message).not.toBe(rejected.message);
+  });
+
   it('says to wait after a 429 and does not reread (nothing changed)', () => {
     const limited = inventoryFailure(i18n, fakeApiError(429, 'RATE_LIMITED', [], 20));
     expect(limited.message).toBe('WAREHOUSE.ERROR.RATE_LIMITED_WAIT');

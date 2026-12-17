@@ -691,9 +691,10 @@ const calendarRoutes: Routes = [
 ];
 
 /**
- * The prints of barcodes: the code and the price tag of a product (they need `products:read`) and
- * the code of a user, in a group or in the platform area (they need `users:read`). Nothing is
- * written: the pages only read what they print.
+ * The prints of barcodes: the code and the price tag of a product (they need `products:read`), the
+ * two labels of a lot (internal and GS1-128: they need `products:read` and the group's
+ * `stockTracking` feature) and the code of a user, in a group or in the platform area (they need
+ * `users:read`). Nothing is written: the pages only read what they print.
  */
 const barcodePrintRoutes: Routes = [
   {
@@ -708,6 +709,20 @@ const barcodePrintRoutes: Routes = [
     canMatch: [permission('products:read')],
     title: 'BARCODE_PRINT.TITLE.PRODUCT_LABEL',
     data: { kind: 'product-label' },
+    loadComponent: () => import('./features/barcode-print/barcode-print').then((m) => m.BarcodePrint),
+  },
+  {
+    path: 'groups/:groupId/print/lot-code/:productId/:lotId',
+    canMatch: [permission('products:read'), feature('stockTracking')],
+    title: 'BARCODE_PRINT.TITLE.LOT_CODE',
+    data: { kind: 'lot-code' },
+    loadComponent: () => import('./features/barcode-print/barcode-print').then((m) => m.BarcodePrint),
+  },
+  {
+    path: 'groups/:groupId/print/lot-gs1/:productId/:lotId',
+    canMatch: [permission('products:read'), feature('stockTracking')],
+    title: 'BARCODE_PRINT.TITLE.LOT_GS1',
+    data: { kind: 'lot-gs1' },
     loadComponent: () => import('./features/barcode-print/barcode-print').then((m) => m.BarcodePrint),
   },
   {
@@ -1184,6 +1199,15 @@ const groupSettingsRoutes: Routes = [
         loadComponent: () =>
           import('./features/groups/public-api/group-public-api').then((m) => m.GroupPublicApi),
       },
+      {
+        path: 'integrator-grants',
+        canMatch: [permission('integratorGrants:read')],
+        title: 'GROUP_SETTINGS.SECTION.INTEGRATOR_GRANTS',
+        loadComponent: () =>
+          import('./features/groups/integrator-grants/group-integrator-grants').then(
+            (m) => m.GroupIntegratorGrants,
+          ),
+      },
       ...catalogRoutes,
     ],
   },
@@ -1445,6 +1469,20 @@ export const routes: Routes = [
               import('./features/einvoicing-accounts/einvoicing-page').then(
                 (m) => m.EInvoicingPage,
               ),
+          },
+          {
+            path: 'tools/integrators',
+            canMatch: [role('PSA'), permission('integrators:read')],
+            title: 'INTEGRATORS.TITLE',
+            loadComponent: () =>
+              import('./features/integrators/integrators-list').then((m) => m.IntegratorsList),
+          },
+          {
+            path: 'tools/integrators/:integratorId',
+            canMatch: [role('PSA'), permission('integrators:read')],
+            title: 'INTEGRATORS.RECORD_TITLE',
+            loadComponent: () =>
+              import('./features/integrators/integrator-page').then((m) => m.IntegratorPage),
           },
           {
             path: 'settings/security',

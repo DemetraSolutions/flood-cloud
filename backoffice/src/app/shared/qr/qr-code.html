@@ -1,0 +1,16 @@
+@let shape = drawing();
+@if (shape.ok) {
+  <svg
+    role="img"
+    focusable="false"
+    shape-rendering="crispEdges"
+    [attr.aria-label]="label()"
+    [attr.viewBox]="'0 0 ' + shape.side + ' ' + shape.side"
+    [attr.width]="size()"
+    [attr.height]="size()"
+  >
+    <path [attr.d]="shape.path" />
+  </svg>
+} @else {
+  <p class="problem" role="alert">{{ shape.message }}</p>
+}

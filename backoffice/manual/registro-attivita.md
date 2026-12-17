@@ -13,7 +13,7 @@ Vedi solo le attività che rientrano nel tuo perimetro. Le attività sono ordina
 
 Ogni riga ha **Data e ora**, **Categoria** (**Dati** per le modifiche ai dati, **Sicurezza** per accessi, sessioni e limiti), **Azione** (per esempio *Prodotto modificato*), **Esito** (**Riuscita**, **Fallita** o **Negata**), **Attore** (chi ha fatto l'operazione), **Gruppo** e **Risorsa** (il tipo di dato interessato).
 
-L'attore può essere un **Utente**, il **Sistema**, un **Negozio** (il server di un punto vendita), una chiave delle API pubbliche o **Anonimo**.
+L'attore può essere un **Utente**, il **Sistema**, un **Negozio** (il server di un punto vendita), una chiave delle API pubbliche, un **Integratore** di piattaforma o **Anonimo**.
 
 L'elenco è diviso in pagine: usa i comandi sotto la tabella per spostarti e scegliere quante righe vedere.
 

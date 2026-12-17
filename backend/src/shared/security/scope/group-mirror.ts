@@ -860,6 +860,21 @@ export const RESERVATION_PLACE_PROJECTION: Readonly<Record<string, 1>> = Object.
 });
 
 /**
+ * What the QR codes of the tables read of a point of sale (step PG2): the name, whether Flood Pay and the payment by QR code are on and their mode (`static` or `dynamic`), and the rooms with the id and the name of each table. Never the rest of
+ * `integrations.floodPay` (it holds credentials), `devices` or any other setting.
+ */
+export const TABLE_QR_PLACE_PROJECTION: Readonly<Record<string, 1>> = Object.freeze({
+  name: 1,
+  'integrations.floodPay.status': 1,
+  'integrations.floodPay.qrCodePayment.status': 1,
+  'integrations.floodPay.qrCodePayment.type': 1,
+  'rooms.id': 1,
+  'rooms.name': 1,
+  'rooms.tables.id': 1,
+  'rooms.tables.name': 1,
+});
+
+/**
  * Reads one point of sale of the group, with the allowlisted projection a caller names, from the copy of the group: only if the place is not in the trash and is inside the perimeter of the caller, so a place of another group, one outside the perimeter and one
  * that does not exist are the same answer.
  */
@@ -907,6 +922,22 @@ export function readOrderingPlace(principal: ScopeHolder, access: GroupAccess, d
  */
 export function readReservationPlace(principal: ScopeHolder, access: GroupAccess, databases: Databases, placeId: ObjectId, perimeter: Filter<Document>): Promise<Document | null> {
   return readPlaceWith(principal, access, databases, placeId, perimeter, RESERVATION_PLACE_PROJECTION, 'the reservations');
+}
+
+/**
+ * Reads what the QR codes of the tables need of one point of sale ({@link TABLE_QR_PLACE_PROJECTION}, nothing else), with the same guarantees as {@link readOrderingPlace}.
+ *
+ * @param principal The caller: a user, a store key, or the group of a verified integrator grant.
+ * @param access A verified group access.
+ * @param databases Database accessor.
+ * @param placeId The point of sale.
+ * @param perimeter The filter of the perimeter of the caller (`placesScopeFilter`).
+ * @returns The place reduced to the projection, or `null`.
+ * @throws {Error} If the access was not issued by `requireGroupAccess` for the principal, or the id is not an `ObjectId`.
+ * @throws {AppError} `SERVICE_UNAVAILABLE` when the read exceeds its time limit.
+ */
+export function readTableQrPlace(principal: ScopeHolder, access: GroupAccess, databases: Databases, placeId: ObjectId, perimeter: Filter<Document>): Promise<Document | null> {
+  return readPlaceWith(principal, access, databases, placeId, perimeter, TABLE_QR_PLACE_PROJECTION, 'the QR codes');
 }
 
 /**
@@ -1110,4 +1141,23 @@ export async function findMirrorCardsUsingImage(principal: ScopeHolder, access: 
   const filter: Filter<Document> = { $and: [groupCondition(access.groupId), { $or: paths.map((path) => ({ [path]: { $in: [...imageIds] } })) }] };
   const options = { projection: { _id: 1, name: 1 }, limit, sort: { _id: 1 }, maxTimeMS: LIST_MAX_TIME_MS } as const;
   return collection === 'companies' ? databases.common().collection('companies').find(filter, options).toArray() : databases.common().collection('places').find(filter, options).toArray();
+}
+
+/**
+ * Finds the group a place belongs to from its copy in the common database (`groupId`, nothing else): for the read of a list that names the place and not the group (the payments of the tables of an integrator). The caller must still verify the access to the group it gets
+ * (the grant of the integrator and `groupAccessFor`): a place in the trash, or one that does not exist, is `null`.
+ *
+ * @param databases Database accessor.
+ * @param placeId The place.
+ * @returns The group, or `null` when the place does not exist or is in the trash.
+ * @throws {Error} If the id is not an `ObjectId`.
+ * @throws {AppError} `SERVICE_UNAVAILABLE` when the read exceeds its time limit.
+ */
+export async function readPlaceGroupId(databases: Databases, placeId: ObjectId): Promise<ObjectId | null> {
+  if (!(placeId instanceof ObjectId)) {
+    throw new Error('A read of the group of a place needs its id');
+  }
+  const place = await bounded(() => databases.common().collection('places').findOne({ _id: placeId, trash: { $ne: true } }, { projection: { groupId: 1 }, maxTimeMS: LIST_MAX_TIME_MS }));
+  const groupId: unknown = place?.['groupId'];
+  return groupId instanceof ObjectId ? groupId : null;
 }

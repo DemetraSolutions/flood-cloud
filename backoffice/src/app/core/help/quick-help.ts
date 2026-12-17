@@ -69,6 +69,14 @@ export function quickHelp(
  */
 export const QUICK_HELP: Readonly<Record<string, QuickHelp>> = {
   'global-search': quickHelp('global-search', 3, { chapter: 'ricerca' }),
+  'group-settings-features': quickHelp('group-settings-features', 4, {
+    chapter: 'impostazioni-gruppo',
+    section: 'attivare-o-disattivare-le-funzioni-del-gruppo',
+  }),
+  'product-tab-tracking': quickHelp('product-tab-tracking', 4, {
+    chapter: 'catalogo-lotti-seriali',
+    section: 'scegliere-come-tracciare-un-prodotto',
+  }),
   'company-tab-eInvoicing': quickHelp('company-tab-eInvoicing', 4, {
     chapter: 'aziende-schede',
     section: 'impostare-la-fattura-elettronica',
@@ -120,6 +128,11 @@ export const QUICK_HELP: Readonly<Record<string, QuickHelp>> = {
   'warehouse-movements-print': quickHelp('warehouse-movements-print', 3, { chapter: 'magazzino', section: 'stampare-i-movimenti' }),
   'warehouse-inventories': quickHelp('warehouse-inventories', 4, { chapter: 'magazzino', section: 'gli-inventari' }),
   'warehouse-inventories-new': quickHelp('warehouse-inventories-new', 3, { chapter: 'magazzino', section: 'aprire-un-inventario' }),
+  'warehouse-lots-stock': quickHelp('warehouse-lots-stock', 3, { chapter: 'magazzino-lotti-seriali', section: 'la-giacenza-per-lotto' }),
+  'warehouse-lots-expiring': quickHelp('warehouse-lots-expiring', 3, { chapter: 'magazzino-lotti-seriali', section: 'i-lotti-in-scadenza' }),
+  'warehouse-serials': quickHelp('warehouse-serials', 3, { chapter: 'magazzino-lotti-seriali', section: 'le-matricole-in-giacenza' }),
+  'warehouse-traceability': quickHelp('warehouse-traceability', 4, { chapter: 'magazzino-lotti-seriali', section: 'la-tracciabilita' }),
+  'warehouse-inventory-lots': quickHelp('warehouse-inventory-lots', 4),
   'warehouse-reorder': quickHelp('warehouse-reorder', 3, { chapter: 'magazzino', section: 'il-riordino' }),
   'warehouse-tools': quickHelp('warehouse-tools', 4, { chapter: 'magazzino', section: 'azzerare-un-deposito' }),
   'table-states': quickHelp('table-states', 4, { chapter: 'stato-tavoli' }),
@@ -167,6 +180,11 @@ export const QUICK_HELP: Readonly<Record<string, QuickHelp>> = {
     section: 'statistiche-attivazioni',
   }),
   flite: quickHelp('flite', 3, { chapter: 'flite' }),
+  integrators: quickHelp('integrators', 3, { chapter: 'strumenti-integratori' }),
+  'group-settings-integrator-grants': quickHelp('group-settings-integrator-grants', 3, {
+    chapter: 'impostazioni-integrazioni-piattaforma',
+  }),
+  'place-table-qr': quickHelp('place-table-qr', 4, { chapter: 'punti-vendita-qr-tavoli' }),
   'flite-new': quickHelp('flite-new', 3, {
     chapter: 'flite',
     section: 'creare-un-account-flite',
@@ -194,9 +212,10 @@ export const QUICK_HELP: Readonly<Record<string, QuickHelp>> = {
 
 /**
  * The helps whose id is not a search entry: the global search box is the search itself, it is not
- * a page one reaches through it. They are shown in a place of their own, never through a search result.
+ * a page one reaches through it, and the count of a product by lot or serial number is a dialog of the
+ * inventory, not a page. They are shown in a place of their own, never through a search result.
  */
-export const HELPS_WITHOUT_ENTRY: ReadonlySet<string> = new Set(['global-search']);
+export const HELPS_WITHOUT_ENTRY: ReadonlySet<string> = new Set(['global-search', 'warehouse-inventory-lots']);
 
 /**
  * Golden rule (`GEMINI.md` §17): the functions complex enough to need a quick help. A test checks
@@ -225,13 +244,22 @@ export const REQUIRES_QUICK_HELP: ReadonlySet<string> = new Set([
   'activations-stats',
   'flite',
   'flite-new',
+  'integrators',
+  'group-settings-integrator-grants',
   'calendar',
   'place-tab-devices',
   'place-tab-storages',
   'warehouse-inventories',
   'warehouse-reorder',
+  'warehouse-lots-stock',
+  'warehouse-lots-expiring',
+  'warehouse-serials',
+  'warehouse-traceability',
   'warehouse-tools',
   'products-print-barcode',
   'users-print-code',
   'home-activations-overview',
+  'place-table-qr',
+  'group-settings-features',
+  'product-tab-tracking',
 ]);

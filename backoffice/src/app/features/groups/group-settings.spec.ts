@@ -22,7 +22,14 @@ class FeaturesStub {}
 const GROUP = fakeGroup();
 const URL = `${API}/v1/groups/${GROUP.id}`;
 const BASE = `/groups/${GROUP.id}/settings`;
-const ALL = ['groups:read', 'groups:update', 'groups:suspend', 'groups:trash', 'apiKeys:read'];
+const ALL = [
+  'groups:read',
+  'groups:update',
+  'groups:suspend',
+  'groups:trash',
+  'apiKeys:read',
+  'integratorGrants:read',
+];
 
 async function render(profile: Partial<Profile> = {}, extra: Provider[] = [], url = BASE) {
   emulateNativeDialog();
@@ -128,15 +135,27 @@ describe('GroupSettings', () => {
     ['SA', ['groups:read'], false],
     ['D', ['groups:read', 'groups:update', 'apiKeys:read'], true],
   ] as const)(
-    'shows the public API tab only with apiKeys:read (%s)',
+    'shows the public API tab only with apiKeys:read, and the integrations one only with integratorGrants:read (%s)',
     async (role, permissions, shown) => {
       const { root, load } = await render({ role, permissions: [...permissions] });
       await load();
       const keys = [...root.querySelectorAll('nav.sections a')].map((a) => a.textContent?.trim());
       expect(keys.includes('GROUP_SETTINGS.SECTION.PUBLIC_API')).toBe(shown);
-      expect(keys).toHaveLength(GROUP_SECTIONS.length - (shown ? 0 : 1));
+      expect(keys.includes('GROUP_SETTINGS.SECTION.INTEGRATOR_GRANTS')).toBe(false);
+      expect(keys).toHaveLength(GROUP_SECTIONS.length - (shown ? 1 : 2));
     },
   );
+
+  it('shows the integrations tab to who holds integratorGrants:read', async () => {
+    const { root, load } = await render({
+      role: 'SA',
+      permissions: ['groups:read', 'integratorGrants:read'],
+    });
+    await load();
+    const keys = [...root.querySelectorAll('nav.sections a')].map((a) => a.textContent?.trim());
+    expect(keys.includes('GROUP_SETTINGS.SECTION.INTEGRATOR_GRANTS')).toBe(true);
+    expect(keys.includes('GROUP_SETTINGS.SECTION.PUBLIC_API')).toBe(false);
+  });
 
   it('marks the open section as the current page and navigates between sections', async () => {
     const { root, load, view, router } = await render();

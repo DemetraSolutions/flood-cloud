@@ -24,7 +24,7 @@ import { actorOfCaller } from '../product-catalog/caller.ts';
 import type { CatalogCaller } from '../product-catalog/caller.ts';
 import { planMeasureUnits } from './tobacco-sync.measure.ts';
 import type { MeasureUnitsPlan } from './tobacco-sync.measure.ts';
-import { planSync } from './tobacco-sync.plan.ts';
+import { listBarcodes, planSync } from './tobacco-sync.plan.ts';
 import type { SyncCounts, SyncPlan } from './tobacco-sync.plan.ts';
 import { createTobaccoSyncGroupStore, createTobaccoSyncReads } from './tobacco-sync.repository.ts';
 import type { TobaccoSyncGroupStore } from './tobacco-sync.repository.ts';
@@ -287,7 +287,8 @@ export function createTobaccoSyncService(deps: TobaccoSyncDeps): TobaccoSyncServ
             // One read after the other: a transaction runs one operation at a time.
             const products = await store.tgmProducts(principal, access, timeLeft());
             const categories = await store.categories(principal, access, timeLeft());
-            return planSync({ principal, list, products, categories, priceListIds, tax, measure: state.units.measure, params, now: at, newId, newElementId });
+            const lotBarcodes = await store.lotBarcodeClashes(principal, access, listBarcodes(list), timeLeft());
+            return planSync({ principal, list, products, categories, priceListIds, tax, measure: state.units.measure, params, now: at, newId, newElementId, lotBarcodes });
           };
 
           // The group document is in the common database: one transaction holds it and the products only when the group is on the common cluster; on another one the units are written first (a retry finds them).
@@ -359,6 +360,7 @@ export function createTobaccoSyncService(deps: TobaccoSyncDeps): TobaccoSyncServ
             categoriesInserted: categories.inserted,
             measureUnitsInserted: done.counts.measureUnits.inserted,
             duplicateCodes: done.counts.duplicateCodes,
+            barcodesSkipped: done.counts.barcodesSkipped,
             duplicateCategoryNames: categories.duplicateNames,
             massDisableExceeded: done.counts.massDisable.exceeded,
             entries: dryRun ? 0 : done.drafts.length,

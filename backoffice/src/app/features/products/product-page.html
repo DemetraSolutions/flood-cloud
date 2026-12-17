@@ -234,6 +234,44 @@
       </section>
     }
 
+    @if (shown().tracking) {
+      <section class="glass-panel" id="product-panel-tracking" role="tabpanel" aria-labelledby="product-tab-tracking" [hidden]="activeSection() !== 'tracking'">
+        <fc-quick-help entryId="product-tab-tracking" />
+        <fc-select
+          [formField]="productForm.core.tracking"
+          [label]="'PRODUCTS.TRACKING.LABEL' | t"
+          [hint]="'PRODUCTS.TRACKING.HINT' | t"
+          [options]="trackingOptions()"
+          [error]="error(productForm.core.tracking)"
+        />
+        @if (trackingNeedsWarehouse()) {
+          <p class="note" role="note">{{ 'PRODUCTS.TRACKING.NEEDS_WAREHOUSE' | t }}</p>
+        }
+        @if (isNew()) {
+          <p class="note" role="note">{{ 'PRODUCTS.TRACKING.SAVE_FIRST' | t }}</p>
+        } @else if (trackingPending()) {
+          <p class="note" role="note">{{ 'PRODUCTS.TRACKING.PENDING' | t }}</p>
+        } @else if (showLots()) {
+          <h2>{{ 'PRODUCT_LOTS.TITLE' | t }}</h2>
+          <fc-product-lots
+            [groupId]="groupId()"
+            [productId]="item()!.id"
+            [withExpiry]="savedTracking() === 'lotExpiry'"
+            [version]="saved()!.etag"
+            [canWrite]="fullEdit() && !submitting()"
+            [places]="placeList()"
+            (versionChange)="onLotsVersion($event)"
+            (stale)="reload()"
+          />
+        } @else if (showSerials()) {
+          <h2>{{ 'PRODUCT_SERIALS.TITLE' | t }}</h2>
+          <fc-product-serials [groupId]="groupId()" [productId]="item()!.id" [places]="placeList()" />
+        } @else if (savedTracking() === 'serial') {
+          <p class="note" role="note">{{ 'PRODUCT_SERIALS.NEEDS_WAREHOUSE_READ' | t }}</p>
+        }
+      </section>
+    }
+
     @if (shown().attributes) {
       <section id="product-panel-attributes" role="tabpanel" aria-labelledby="product-tab-attributes" [hidden]="activeSection() !== 'attributes'">
         @if (attributesTruncated()) {

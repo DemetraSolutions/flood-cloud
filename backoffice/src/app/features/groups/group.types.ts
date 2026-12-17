@@ -231,6 +231,12 @@ export const GROUP_SECTIONS = [
   { path: 'features', key: 'FEATURES', exact: false },
   { path: 'integrations', key: 'INTEGRATIONS', exact: false },
   { path: 'public-api', key: 'PUBLIC_API', exact: false, permission: 'apiKeys:read' },
+  {
+    path: 'integrator-grants',
+    key: 'INTEGRATOR_GRANTS',
+    exact: false,
+    permission: 'integratorGrants:read',
+  },
   { path: 'price-lists', key: 'PRICE_LISTS', exact: false },
   { path: 'taxes', key: 'TAXES', exact: false },
   { path: 'currencies', key: 'CURRENCIES', exact: false },

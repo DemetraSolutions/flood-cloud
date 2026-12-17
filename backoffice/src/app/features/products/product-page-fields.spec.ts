@@ -13,6 +13,7 @@ describe('sectionOf', () => {
     ['printStations.x', 'stations'],
     ['counterPrintStations.x.0', 'stations'],
     ['stock.p.s.min', 'stock'],
+    ['tracking', 'tracking'],
     ['attributeIds.0', 'attributes'],
     ['components.0.productId', 'composition'],
     ['menu.0.categoryId', 'composition'],
@@ -55,6 +56,7 @@ describe('formPath', () => {
     ['name.en', 'core.name.en'],
     ['isModifier', 'core.type'],
     ['code', 'core.code'],
+    ['tracking', 'core.tracking'],
     ['availability.pos', 'core.availability.pos'],
     ['toString', 'core.toString'],
   ])('puts the field %s on the path %s', (field, path) => {

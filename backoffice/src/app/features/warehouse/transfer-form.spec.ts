@@ -14,6 +14,7 @@ import { MovementLines } from './movement-lines';
 import { emptyLine, LineModel } from './movement-model';
 import { StorageSelect } from './storage-select';
 import { TransferForm, TransferModel } from './transfer-form';
+import { TrackedPart } from './tracking.types';
 import { WarehouseApi } from './warehouse-api';
 import { OperationResult, SetupPlace } from './warehouse.types';
 
@@ -32,6 +33,8 @@ const PLACES: SetupPlace[] = [
   { id: PUB, name: 'Pub Nord', companyId: C1, companyName: 'Uno', storages: STORAGES },
   { id: FAR, name: 'Lido', companyId: C2, companyName: 'Due', storages: STORAGES },
 ];
+
+const SERIAL: TrackedPart = { tracking: 'serial', mode: 'auto', lots: [], newLots: [], unassigned: '', serials: ['A1', 'A2'] };
 
 /** The members of the form the template does not reach by their public name. */
 interface Page {
@@ -247,6 +250,53 @@ describe('TransferForm', () => {
     patch({ note: 'altro' });
     await submit();
     expect(create.mock.calls[2][3]).not.toBe(create.mock.calls[0][3]);
+  });
+
+  describe('lots and serial numbers', () => {
+    it('keeps what a line says about its lots or serial numbers, and merges two lines', async () => {
+      const { page, lines, view } = await render();
+      lines().tracked.emit({ index: 0, value: SERIAL });
+      lines().add.emit();
+      await view();
+      expect(page.model().lines[0].tracked).toEqual(SERIAL);
+      lines().merge.emit({ from: 1, into: 0 });
+      await view();
+      expect(page.model().lines).toHaveLength(1);
+    });
+
+    it('moves a product with serial numbers by the numbers, the quantity being their count', async () => {
+      const { page, fill, line, submit, create, errorsOf } = await render();
+      fill({ lines: [line({ quantity: '', tracked: SERIAL }), line({ key: 2, productId: 'p2', quantity: '3' })] });
+      await submit();
+      expect(errorsOf(page.transferForm.lines[0].quantity)).toEqual([]);
+      expect(create.mock.calls[0][2]).toMatchObject({
+        lines: [{ productId: 'p1', quantity: 2, serials: ['A1', 'A2'] }, { productId: 'p2', quantity: 3 }],
+      });
+    });
+
+    it('does not send a line whose lots are not complete', async () => {
+      const { page, fill, line, submit, create, errorsOf } = await render();
+      fill({ lines: [line({ quantity: '', tracked: { ...SERIAL, serials: [] } })] });
+      await submit();
+      expect(errorsOf(page.transferForm.lines[0].tracked)).toEqual(['incorrect']);
+      expect(create).not.toHaveBeenCalled();
+    });
+
+    it('shows a 422 for the lots of a line under that line', async () => {
+      const { page, fill, line, submit, create } = await render();
+      fill({ lines: [line({ quantity: '', tracked: SERIAL })] });
+      create.mockRejectedValue(fakeApiError(422, 'VALIDATION_ERROR', [{ field: 'lines.0.serials', issue: 'serialNotInStock' }]));
+      await submit();
+      expect(page.transferForm.lines[0].tracked().errors()[0].message).toBe('WAREHOUSE.LOTS.ERROR.SERIAL_NOT_IN_STOCK');
+    });
+
+    it('shows a 409 of the state of the lots under that line', async () => {
+      const { page, fill, line, submit, create } = await render();
+      fill({ lines: [line({ quantity: '', tracked: SERIAL })] });
+      create.mockRejectedValue(fakeApiError(409, 'CONFLICT', [{ field: 'lines.0.lots', issue: 'lotInsufficient' }]));
+      await submit();
+      expect(page.transferForm.lines[0].tracked().errors()[0].message).toBe('WAREHOUSE.LOTS.ERROR.LOT_INSUFFICIENT');
+    });
   });
 
   it('has work in it only while something is typed, and not any more once it is written', async () => {

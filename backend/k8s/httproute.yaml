@@ -30,6 +30,9 @@ spec:
             value: /public/v1
         - path:
             type: PathPrefix
+            value: /partner/v1
+        - path:
+            type: PathPrefix
             value: /mcp
         # The OAuth 2.1 server of the MCP surface: the endpoints (/oauth) and the three exact discovery documents, and nothing else of /.well-known.
         - path:

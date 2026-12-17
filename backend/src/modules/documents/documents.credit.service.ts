@@ -1,4 +1,6 @@
 import { MongoServerError, ObjectId } from 'mongodb';
+import { refusing } from '../warehouse/warehouse.tracking.ts';
+import { linePrefixOf } from './documents.tracking.ts';
 import type { Document, Filter } from 'mongodb';
 import { indexedText } from '../../db/indexed-text.ts';
 import { inGroupTransaction, sessionDatabases } from '../../db/session-databases.ts';
@@ -254,7 +256,8 @@ export function createDocumentsCreditService(deps: DocumentsCreditDeps): Documen
     }
     const invoice = await invoiceOf(caller, access, body.fromDocumentId);
     const language = isStore(caller) ? null : ((await users.findById(caller.userId))?.user.language ?? null);
-    const [prepared, credits] = await Promise.all([preparer.prepareCredit(caller, access, body, invoice, language), repository.creditsOf(caller, access, body.fromDocumentId)]);
+    const credits = await repository.creditsOf(caller, access, body.fromDocumentId);
+    const prepared = await preparer.prepareCredit(caller, access, body, invoice, language, credits.filter((note) => skip === null || !skip.equals(note['_id'] as ObjectId)));
     return { body: { ...body, notes: body.notes ?? prepared.note }, prepared, invoice, overview: creditOverviewOf(invoice, credits, skip), chosen: prepared.chosen };
   };
 
@@ -278,7 +281,7 @@ export function createDocumentsCreditService(deps: DocumentsCreditDeps): Documen
   };
 
   /** What `floodCloud.credit` keeps: the lines of the invoice the credit note took back and whether the goods went back to the warehouse. */
-  const creditOf = (chosen: readonly CreditChoice[], loadStock: boolean): Document => ({ lines: chosen.map(({ index, quantity }) => ({ index, quantity })), loadStock });
+  const creditOf = (chosen: readonly CreditChoice[], loadStock: boolean): Document => ({ lines: chosen.map(({ index, quantity, serials }) => ({ index, quantity, ...(serials === undefined ? {} : { serials }) })), loadStock });
 
   /** The credit note a request made before, when the key was used: the same request gives it back (`created: false`), another request with the same key is `409`. `null` when the key is new. */
   const replayOf = async (caller: CreditCaller, access: GroupAccess, idempotencyId: string, fingerprint: string, keyField: string): Promise<{ readonly created: false; readonly id: ObjectId; readonly creditNote: CreatedCreditNote } | null> => {
@@ -331,7 +334,7 @@ export function createDocumentsCreditService(deps: DocumentsCreditDeps): Documen
           checker(built, send, invoice);
           if (movesStock(final, prepared)) {
             const printed = displayNumber(reservation.number, reservation.prefixSuffix, prepared.company['invoicesPS'])!;
-            const outcome = await tx.stock.reconcileOrigin(caller, access, { kind: 'document', id }, stockTargetOf(final, prepared, printed), actorOf(caller));
+            const outcome = await refusing(() => tx.stock.reconcileOrigin(caller, access, { kind: 'document', id }, stockTargetOf(final, prepared, printed), actorOf(caller)), linePrefixOf(prepared));
             found.push(...anomaliesOf('create', at, 'stock', outcome.anomalies));
           }
           const stored: Document = { ...built, floodCloud: { ...floodCloudOf(undefined, operationOf(caller, 'create', at), found, ruleOf(prepared)), credit: creditOf(chosen, loadStock), idempotencyId, idempotencyFingerprint: fingerprint } };
@@ -417,7 +420,7 @@ export function createDocumentsCreditService(deps: DocumentsCreditDeps): Documen
         const found: DocumentAnomaly[] = [];
         if (prepared.warehouseEnabled) {
           // The goods are brought to the new state by difference: what the credit note loaded stays loaded, only the quantity that changed moves (a credit note that does not load any more gives the goods back).
-          const outcome = await tx.stock.reconcileOrigin(principal, access, { kind: 'document', id }, movesStock(final, prepared) ? stockTargetOf(final, prepared, displayNumber(number, sectional, prepared.company['invoicesPS']) ?? '') : null, actorOf(principal));
+          const outcome = await refusing(() => tx.stock.reconcileOrigin(principal, access, { kind: 'document', id }, movesStock(final, prepared) ? stockTargetOf(final, prepared, displayNumber(number, sectional, prepared.company['invoicesPS']) ?? '') : null, actorOf(principal)), linePrefixOf(prepared));
           found.push(...anomaliesOf('update', at, 'stock', outcome.anomalies));
         }
         const set: Document = {

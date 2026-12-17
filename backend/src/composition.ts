@@ -67,7 +67,7 @@ import { createDpopRejectedAudit } from './shared/security/dpop-audit.ts';
 import { createNonBrowserGuard } from './shared/security/non-browser-signal.ts';
 import type { NonBrowserGuard } from './shared/security/non-browser-signal.ts';
 import type { SecurityPolicyProvider } from './shared/security/security-policy.ts';
-import { createSecurityPolicyProvider } from './shared/security/security-policy.ts';
+import { createSecurityPolicyProvider, securityPolicyOf } from './shared/security/security-policy.ts';
 import { createAuthController } from './modules/auth/auth.controller.ts';
 import { createAuthRoutes } from './modules/auth/auth.routes.ts';
 import { createAuthService } from './modules/auth/auth.service.ts';
@@ -241,6 +241,10 @@ import { createResetJob } from './modules/warehouse/warehouse-reset.job.ts';
 import { createResetRepository } from './modules/warehouse/warehouse-reset.repository.ts';
 import { createResetRoutes } from './modules/warehouse/warehouse-reset.routes.ts';
 import { RESET_JOB_KIND, createResetService } from './modules/warehouse/warehouse-reset.service.ts';
+import { createLotReportsController } from './modules/warehouse/warehouse-lot-reports.controller.ts';
+import { createLotReportsRepository } from './modules/warehouse/warehouse-lot-reports.repository.ts';
+import { createLotReportsRoutes } from './modules/warehouse/warehouse-lot-reports.routes.ts';
+import { createLotReportsService } from './modules/warehouse/warehouse-lot-reports.service.ts';
 import { createWarehouseReportsController } from './modules/warehouse/warehouse-reports.controller.ts';
 import { createWarehouseReportsRepository } from './modules/warehouse/warehouse-reports.repository.ts';
 import { createWarehouseReportsRoutes } from './modules/warehouse/warehouse-reports.routes.ts';
@@ -334,6 +338,44 @@ import { createMcpTokensRepository } from './modules/mcp-tokens/mcp-tokens.repos
 import { createMcpTokensService } from './modules/mcp-tokens/mcp-tokens.service.ts';
 import { createMcpTokensController } from './modules/mcp-tokens/mcp-tokens.controller.ts';
 import { createMcpTokensRoutes } from './modules/mcp-tokens/mcp-tokens.routes.ts';
+import { createIntegratorGrantsController } from './modules/integrators/integrator-grants.controller.ts';
+import { createIntegratorGrantsRepository } from './modules/integrators/integrator-grants.repository.ts';
+import { createIntegratorGrantsService } from './modules/integrators/integrator-grants.service.ts';
+import { createGrantPlaces } from './modules/integrators/integrator-places.ts';
+import { createIntegratorTokensRepository } from './modules/integrators/integrator-tokens.repository.ts';
+import { createIntegratorsController } from './modules/integrators/integrators.controller.ts';
+import { createTablePaymentsAccessHook } from './modules/table-payments/table-payments.hook.ts';
+import { createPartnerTablePaymentsRoutes } from './modules/table-payments/table-payments.routes.ts';
+import { createTablePaymentsController } from './modules/table-payments/table-payments.controller.ts';
+import { createTablePaymentsService } from './modules/table-payments/table-payments.service.ts';
+import { createHeldReleaser } from './modules/table-payments/table-payments.release.ts';
+import { createTablePaymentRefsRepository, createTablePaymentsRepository } from './modules/table-payments/table-payments.repository.ts';
+import { createTablePaymentsIndexGuard } from './modules/table-payments/table-payments.indexes.ts';
+import { createIntegratorsRepository } from './modules/integrators/integrators.repository.ts';
+import { createIntegratorGrantsRoutes, createIntegratorsRoutes } from './modules/integrators/integrators.routes.ts';
+import { createIntegratorsService } from './modules/integrators/integrators.service.ts';
+import { createAuthenticateIntegrator } from './modules/partner/authenticate-integrator.ts';
+import { createPartnerMe } from './modules/partner/partner.me.ts';
+import { createPartnerGroups } from './modules/partner/partner.repository.ts';
+import type { PartnerModule } from './modules/partner/partner.router.ts';
+import { createPartnerRoutes } from './modules/partner/partner.routes.ts';
+import { createChannelReader } from './modules/public-orders/public-orders.channel.ts';
+import { createTableBillsController } from './modules/table-bills/table-bills.controller.ts';
+import { createTableBillReader } from './modules/table-bills/table-bills.repository.ts';
+import { createPartnerTableBillsRoutes } from './modules/table-bills/table-bills.routes.ts';
+import { createStoreReadiness, createTableBillsService } from './modules/table-bills/table-bills.service.ts';
+import { readCompanyCurrency } from './shared/security/scope/group-mirror.ts';
+import { createTableQrController, createTableQrResolutionController } from './modules/table-qr/table-qr.controller.ts';
+import { createTableQrEvents } from './modules/table-qr/table-qr.events.ts';
+import { createTableQrKeysRepository } from './modules/table-qr/table-qr.keys.repository.ts';
+import { createTableQrPlaceReader } from './modules/table-qr/table-qr.places.ts';
+import { createTableQrResolver } from './modules/table-qr/table-qr.resolver.ts';
+import { createPartnerTableQrRoutes, createStoreTableQrRoutes, createTableQrRoutes } from './modules/table-qr/table-qr.routes.ts';
+import { createTableQrService } from './modules/table-qr/table-qr.service.ts';
+import { createGrantResolver } from './modules/partner/resolve-grant.ts';
+import { createPartnerTokenEndpoint } from './modules/partner/partner.token.ts';
+import { partnerTokenUrlOf } from './modules/partner/partner.urls.ts';
+import { createPasswordRecheck } from './shared/security/password-recheck.ts';
 import { createMcpCredentialsRevoker } from './modules/mcp-oauth/mcp-credentials.ts';
 import { createOAuthClientsRepository } from './modules/mcp-oauth/oauth-clients.repository.ts';
 import { createOAuthGrantsController } from './modules/mcp-oauth/oauth-grants.controller.ts';
@@ -355,7 +397,18 @@ import { createContactsRepository } from './modules/contacts/contacts.repository
 import { createContactsRoutes } from './modules/contacts/contacts.routes.ts';
 import { createContactsService } from './modules/contacts/contacts.service.ts';
 import type { ContactsService } from './modules/contacts/contacts.service.ts';
+import { createProductLotsController } from './modules/product-lots/product-lots.controller.ts';
+import { createProductLotsRoutes } from './modules/product-lots/product-lots.routes.ts';
+import { createProductLotsService } from './modules/product-lots/product-lots.service.ts';
 import { createProductsController } from './modules/products/products.controller.ts';
+import { createProductScanController } from './modules/products/products.scan.controller.ts';
+import { createProductScanRepository } from './modules/products/products.scan.repository.ts';
+import { createProductScanRoutes } from './modules/products/products.scan.routes.ts';
+import { createProductScanService } from './modules/products/products.scan.service.ts';
+import { createProductSearchIndexGuard, withGlobalSearchIndexes, withProductSearchIndexes, withScanSearchIndexes } from './modules/products/products.search-indexes.ts';
+import { createStoreTrackingController } from './modules/store-tracking/store-tracking.controller.ts';
+import { createStoreTrackingRoutes } from './modules/store-tracking/store-tracking.routes.ts';
+import { createStoreTrackingService } from './modules/store-tracking/store-tracking.service.ts';
 import { createProductLinks } from './modules/products/products.links.ts';
 import { createProductsRepository } from './modules/products/products.repository.ts';
 import { createProductsRoutes } from './modules/products/products.routes.ts';
@@ -368,6 +421,8 @@ import { createHomeRepository } from './modules/home/home.repository.ts';
 import { createHomeRoutes } from './modules/home/home.routes.ts';
 import { createHomeService } from './modules/home/home.service.ts';
 import { createGroupsService } from './modules/groups/groups.service.ts';
+import { createStockTrackingGuard } from './modules/groups/groups.stock-tracking.ts';
+import { createProductTrackingIndexGuard } from './modules/products/products.indexes.ts';
 import { createCompaniesController } from './modules/companies/companies.controller.ts';
 import { createCompaniesRepository } from './modules/companies/companies.repository.ts';
 import { createCompaniesRoutes } from './modules/companies/companies.routes.ts';
@@ -414,6 +469,12 @@ import { createRoomsLogController } from './modules/rooms-log/rooms-log.controll
 import { createRoomsLogRepository } from './modules/rooms-log/rooms-log.repository.ts';
 import { createRoomsLogRoutes } from './modules/rooms-log/rooms-log.routes.ts';
 import { createRoomsLogService } from './modules/rooms-log/rooms-log.service.ts';
+import { createStoreTablePaymentsController } from './modules/store-table-payments/store-table-payments.controller.ts';
+import { createStoreTablePaymentsRoutes } from './modules/store-table-payments/store-table-payments.routes.ts';
+import { createStoreTablePaymentsService } from './modules/store-table-payments/store-table-payments.service.ts';
+import { createPlaceGateCloser } from './modules/table-payments/table-payments.gate.ts';
+import { createSettler } from './modules/table-payments/table-payments.settle.ts';
+import { createPaymentTransactions } from './modules/table-payments/table-payments.tx.ts';
 import { createStoreTableReservationsController } from './modules/store-table-reservations/store-table-reservations.controller.ts';
 import { createStoreTableReservationsRoutes } from './modules/store-table-reservations/store-table-reservations.routes.ts';
 import { createStoreTableReservationsService } from './modules/store-table-reservations/store-table-reservations.service.ts';
@@ -550,6 +611,13 @@ export function createBackofficeModules(deps: BackofficeDeps): BackofficeModules
   const oauthGrants = createOAuthGrantsRepository(databases);
   const mcpCredentials = createMcpCredentialsRevoker(mcpTokensRepository, oauthGrants);
   const groups = createGroupsRepository(databases);
+  // The access of the platform integrators ends in four ways (suspension, revocation, narrowing of the grant, partner API off): each one releases their payment holds, so no table stays blocked (step PG4). The bell is the one of the store events, created below.
+  const integratorAccessHook = createTablePaymentsAccessHook({
+    refs: createTablePaymentRefsRepository(databases),
+    release: createHeldReleaser({ databases, groups, payments: createTablePaymentsRepository(databases), announcer: { announce: (groupId, placeId, seq) => storeEvents.announce(groupId, placeId, seq) }, eventIndexes: tracked(createStoreEventsIndexGuard(databases, logger, now)), now }),
+    logger,
+    now,
+  });
   const dealers = createDealersRepository(databases);
   const rules = createRateLimitRules(config);
 
@@ -596,7 +664,7 @@ export function createBackofficeModules(deps: BackofficeDeps): BackofficeModules
     now,
   });
   const usersController = createUsersController(usersService);
-  const settingsService = createSettingsService({ repository: settingsRepository, activityLog, versionKey, securityPolicy, sustainedDefault: config.rateLimitApiSustainedMode, forceReport: config.securityPolicyForceReport === 'on', limits: { perMinute: config.rateLimitApiPerUser, perHour: config.rateLimitApiPerUserHour, perDay: config.rateLimitApiPerUserDay }, now });
+  const settingsService = createSettingsService({ repository: settingsRepository, activityLog, versionKey, securityPolicy, sustainedDefault: config.rateLimitApiSustainedMode, forceReport: config.securityPolicyForceReport === 'on', partnerHook: integratorAccessHook, limits: { perMinute: config.rateLimitApiPerUser, perHour: config.rateLimitApiPerUserHour, perDay: config.rateLimitApiPerUserDay }, now });
   const dealersController = createDealersController(createDealersService({ dealers, users, usersService, priceLists: settingsService, versionKey, activityLog, now }));
   const eInvoicingAccounts = createEInvoicingAccountsController(
     createEInvoicingAccountsService({
@@ -608,7 +676,14 @@ export function createBackofficeModules(deps: BackofficeDeps): BackofficeModules
     }),
   );
   const managedGroups = createManagedGroupsRepository(databases, publicApiLimitsOf(config));
-  const groupsService = createGroupsService({ groups: managedGroups, users, sessions, mcpTokens: mcpCredentials, activityLog, logger, transaction: (work) => databases.transaction(work), now });
+  // The store keys are read before the group is changed: the stock tracking is switched on only when every place has one (D-42).
+  const storeKeysRepository = createStoreKeysRepository(databases);
+  const productsRepository = createProductsRepository(databases);
+  // The indexes of the tracked products (lots and serial numbers): created when the feature is switched on and before the reports that read them; one guard for both.
+  const productTrackingIndexes = tracked(createProductTrackingIndexGuard(databases, logger, now));
+  // The plain indexes on the code and the barcode of the products of every group (step LT6): started, never awaited, by the scans, the searches, the list with a search text and the creation and modification of a product.
+  const productSearchIndexes = tracked(createProductSearchIndexGuard(databases, logger, now));
+  const groupsService = createGroupsService({ groups: managedGroups, users, sessions, mcpTokens: mcpCredentials, activityLog, logger, stockTracking: createStockTrackingGuard({ databases, storeKeys: storeKeysRepository, products: productsRepository, indexes: productTrackingIndexes }), transaction: (work) => databases.transaction(work), now });
   const groupsController = createGroupsController(groupsService);
   const groupServices = createGroupServicesController(createGroupServicesService({ services, users }));
   const referencesRepository = createReferencesRepository(databases);
@@ -663,10 +738,9 @@ export function createBackofficeModules(deps: BackofficeDeps): BackofficeModules
     }),
   );
   const storeKeysState = createStoreStateReader({ groups, databases });
-  const storeKeysRepository = createStoreKeysRepository(databases);
   // The registry of events of the stores (step OP1) and the streams that tell their servers to read it (step OP2): the revocation of a key closes the streams of its place on every instance.
   const storeMetrics = createStoreEventsMetrics({ now });
-  const storeEvents = createStoreEventsService({ databases, logger, now, metrics: storeMetrics });
+  const storeEvents = createStoreEventsService({ databases, logger, now, metrics: storeMetrics, paymentIndexes: tracked(createTablePaymentsIndexGuard(databases, logger, now)) });
   const storeStream = createStoreStreamHub({
     repository: createStoreEventsRepository(databases),
     keys: storeKeysRepository,
@@ -680,8 +754,14 @@ export function createBackofficeModules(deps: BackofficeDeps): BackofficeModules
     ...deps.storeStream,
   });
   const storeMetricsReporter = createStoreEventsMetricsReporter({ metrics: storeMetrics, connections: storeStream.connections, logger, intervalMs: config.storeMetricsIntervalMs });
+  // The payments of the tables of a place whose store key ends (step PG5): the gate of the holds is closed and the holds released; also what the payments of the store use.
+  const storeTablePaymentsEventIndexes = tracked(createStoreEventsIndexGuard(databases, logger, now));
+  const storeTablePaymentsRepository = createTablePaymentsRepository(databases);
+  const storeTablePaymentsTransactions = createPaymentTransactions(databases, storeEvents);
+  const storeTablePaymentsRelease = createHeldReleaser({ databases, groups, payments: storeTablePaymentsRepository, announcer: storeEvents, eventIndexes: storeTablePaymentsEventIndexes, now, transactions: storeTablePaymentsTransactions });
   const storeKeysService = createStoreKeysService({
     repository: storeKeysRepository,
+    ended: createPlaceGateCloser({ groups, payments: storeTablePaymentsRepository, release: storeTablePaymentsRelease, logger, now }),
     state: storeKeysState,
     activityLog,
     channels: storeEvents,
@@ -741,9 +821,10 @@ export function createBackofficeModules(deps: BackofficeDeps): BackofficeModules
   const categoryPlaces = createCategoryPlaces(databases);
   // The rule of the single place (`withSoleLocation`): the services of the departments, the brands, the categories and the products are the ones every caller uses, the server of a store included.
   const placeCounter = createPlaceCounter(databases);
-  const productsService = withSoleLocation(createProductsService({
-    repository: createProductsRepository(databases),
-    links: createProductLinks(databases),
+  const productLinks = createProductLinks(databases);
+  const productsService = withProductSearchIndexes(withSoleLocation(createProductsService({
+    repository: productsRepository,
+    links: productLinks,
     places: categoryPlaces,
     references: referencesRepository,
     catalogs: catalogsService,
@@ -754,7 +835,11 @@ export function createBackofficeModules(deps: BackofficeDeps): BackofficeModules
     logger,
     versionKey,
     now,
-  }), placeCounter, logger);
+  }), placeCounter, logger), productSearchIndexes);
+  // The scan of a code (step LT5), shared by the backoffice and the server of a point of sale (step LT6).
+  const productScanService = createProductScanService({ repository: withScanSearchIndexes(createProductScanRepository(databases), productSearchIndexes), directory: createGroupDirectoryRepository(databases), users, languages: groupLanguages, now });
+  // The lots of a product (step LT1): the same repository and checks of the products, for the user alone, with the rule of the single place.
+  const productLotsService = withSoleLocation(createProductLotsService({ repository: productsRepository, directory: createGroupDirectoryRepository(databases), links: productLinks, activityLog, versionKey, now }), placeCounter, logger);
   // The contacts of the group and their groups (step K1): shared by every place, so they take no rule of the single place.
   const contactsRepository = createContactsRepository(databases, logger);
   const contactsService = createContactsService({ repository: contactsRepository, catalogs: catalogsService, findCountry: (code) => companiesRepository.findCountry(code), activityLog, rateLimiter, deleteRule: rules.contactDeletePerUser, versionKey, now });
@@ -777,6 +862,8 @@ export function createBackofficeModules(deps: BackofficeDeps): BackofficeModules
   const productCategories = createCategoriesController(categoriesService);
   const attributeGroupsService = createAttributeGroupsService({ repository: createAttributeGroupsRepository(databases), products: productReferences, languages: groupLanguages, users, activityLog, versionKey, now, newAttributeId: newElementId });
   // The catalog of the server of a point of sale: the same services, for a caller limited to the place of its key, and the check of the operator of its writes.
+  // The lots, the serial numbers and the scan for the server of a point of sale (step LT6): the products of its catalog, the stock and the serial numbers of its own point of sale.
+  const storeTracking = createStoreTrackingController(createStoreTrackingService({ repository: productsRepository, scanner: productScanService, now }));
   const storeCatalog = createStoreCatalogController(createStoreCatalogService({ products: productsService, categories: categoriesService, departments: departmentsService, brands: brandsService, attributeGroups: attributeGroupsService }));
   const operatorDeps = { context: storeContextService, audit: createOperatorAudit({ activityLog, rateLimiter, logger }) };
   const requireOperator = createRequireOperator(operatorDeps);
@@ -975,6 +1062,7 @@ export function createBackofficeModules(deps: BackofficeDeps): BackofficeModules
       source: createDocumentsSourceRepository(databases),
       indexes: tracked(createWarehouseInventoryIndexGuard(databases, logger, now)),
       warehouseIndexes,
+      stockTracking: async (principal, access) => (await stockService.setup(principal, access)).stockTracking === true,
       resetActive: async (principal, access, storage) => (await resetRepository.findActive(principal, access, storage)) !== null,
       jobs: jobControl,
       runInline: inventoryJob.run,
@@ -1009,10 +1097,35 @@ export function createBackofficeModules(deps: BackofficeDeps): BackofficeModules
     }),
     now,
   );
+  // The reports by lot and by serial number (step LT4): the stock by lot, the lots that expire, the serial numbers in stock and the traceability, with their CSV and XLSX; reads only.
+  const lotReports = createLotReportsController(
+    createLotReportsService({
+      repository: createLotReportsRepository(databases),
+      directory: createGroupDirectoryRepository(databases),
+      users,
+      names: createWarehouseReportsRepository(databases),
+      indexes: warehouseIndexes,
+      productIndexes: productTrackingIndexes,
+      now,
+    }),
+    now,
+  );
   // The credit notes of the server of a point of sale (step DOC5): the credit note of an invoice of its own point of sale, by the same service; the operator holds the write flag of the documents.
   const posRecordIndexes = tracked(createPosRecordIndexGuard(databases, logger, now));
   // One guard of the indexes of the table reservations for the reads of the backoffice and the writes of the stores: a group is checked once per process, not once per module.
   const tableReservationsIndexes = tracked(createTableReservationsIndexGuard(databases, logger, now));
+  // The payments of the tables for the server of a point of sale (step PG5): its capability, the pending payments and the outcome it reports; the lazy expiry and the release of the holds are the ones of the partner surface.
+  const storeTablePayments = createStoreTablePaymentsService({
+    payments: storeTablePaymentsRepository,
+    events: createStoreEventsRepository(databases),
+    settler: createSettler({ payments: storeTablePaymentsRepository, transactions: storeTablePaymentsTransactions, eventIndexes: storeTablePaymentsEventIndexes, logger, now }),
+    transactions: storeTablePaymentsTransactions,
+    release: storeTablePaymentsRelease,
+    eventIndexes: storeTablePaymentsEventIndexes,
+    paymentIndexes: tracked(createTablePaymentsIndexGuard(databases, logger, now)),
+    logger,
+    now,
+  });
   // The calendar and the appointments (the calendar module): the indexes of the events by place and start, of the operators and the expiry of the locks, created in the background once per group and process.
   const calendarIndexes = tracked(createCalendarIndexGuard(databases, logger, now));
   const storeDocuments = createStoreDocumentsController(createStoreDocumentsService({ credit: documentsCreditService, now }));
@@ -1084,6 +1197,25 @@ export function createBackofficeModules(deps: BackofficeDeps): BackofficeModules
       ...(mcpOAuth === null ? {} : { challenge: mcpOAuth.challenge }),
     }),
   };
+  // The platform integrators (step PG1): the repositories are the ones the partner surface reads (`createPartnerModule`), the hook is the one the payment holds of the next step will release with.
+  const integratorsRepository = createIntegratorsRepository(databases);
+  const integratorTokens = createIntegratorTokensRepository(databases);
+  const integratorGrants = createIntegratorGrantsRepository(databases);
+  const passwordRecheck = createPasswordRecheck({ users, credentials, activityLog, pepper: config.legacyPasswordPepper });
+  const integratorsService = createIntegratorsService({ repository: integratorsRepository, tokens: integratorTokens, passwordRecheck, hook: integratorAccessHook, activityLog, now });
+  const integratorGrantsService = createIntegratorGrantsService({ grants: integratorGrants, integrators: integratorsRepository, places: createGrantPlaces(databases, now), passwordRecheck, hook: integratorAccessHook, activityLog, now });
+  // The QR codes of the tables (step PG2): the key of a place, the fixed codes, the reprint of a table and what the till reads; the events of the registry tell the till when they change.
+  const tableQrService = createTableQrService({
+    config: config.tableQr,
+    keys: createTableQrKeysRepository(databases),
+    places: createTableQrPlaceReader(databases),
+    events: createTableQrEvents({ databases, indexes: tracked(createStoreEventsIndexGuard(databases, logger, now)), announcer: storeEvents, logger, now }),
+    passwordRecheck,
+    activityLog,
+    logger,
+    now,
+  });
+  const tableQr = createTableQrController(tableQrService);
   return {
     routes: [...createAuthRoutes(auth, rules), ...createMcpTokensRoutes(mcpTokensController, rules), ...createOAuthGrantsRoutes(oauthGrantsController), ...(mcpOAuth === null ? [] : mcpOAuth.routes), ...createMeRoutes(me, rules), ...createUsersRoutes(usersController, rules), ...createDealersRoutes(dealersController, rules), ...createReferenceRoutes(reference), ...createCompaniesRoutes(companies, idempotency, rules), ...createPlacesRoutes(places, idempotency, rules), ...createStoreKeysRoutes(storeKeys, rules), ...createStoreContextRoutes(storeContext), ...createApiKeysRoutes(apiKeys, rules), ...createMediaRoutes(media, rules, () => mediaService.available), ...createGroupsRoutes(groupsController, rules), ...createOnboardingRoutes(onboarding, idempotency, rules),
       ...createCatalogRoutes(catalogsService, CATALOGS),
@@ -1093,7 +1225,7 @@ export function createBackofficeModules(deps: BackofficeDeps): BackofficeModules
       ...createSearchRoutes(
         createSearchController(
           createSearchService({
-            products: createProductsSearchRepository(databases),
+            products: withGlobalSearchIndexes(createProductsSearchRepository(databases), productSearchIndexes),
             contacts: createContactsSearchRepository(databases),
             cards: createCardsSearchRepository(databases),
             holders: contactsRepository,
@@ -1116,6 +1248,7 @@ export function createBackofficeModules(deps: BackofficeDeps): BackofficeModules
       ...createDocumentsPassiveRoutes(documentsPassive, idempotency),
       ...createDocumentsOrderRoutes(documentsOrder, idempotency),
       ...createWarehouseReportsRoutes(warehouseReports, rules),
+      ...createLotReportsRoutes(lotReports, rules),
       ...createWarehouseRoutes(warehouse, idempotency, rules),
       ...createWarehouseSetupRoutes(warehouseSetup),
       ...createWarehouseSupplyRoutes(warehouseSupply, idempotency, rules),
@@ -1127,7 +1260,10 @@ export function createBackofficeModules(deps: BackofficeDeps): BackofficeModules
       ...createProductDepartmentsRoutes(productDepartments, idempotency, rules),
       ...createProductBrandsRoutes(productBrands, idempotency, rules),
       ...createProductCategoriesRoutes(productCategories, idempotency, rules),
+      // The scan of a code, before the products' own routes (`/products/scan` is not a product id).
+      ...createProductScanRoutes(createProductScanController(productScanService)),
       ...createProductsRoutes(createProductsController(productsService), idempotency),
+      ...createProductLotsRoutes(createProductLotsController(productLotsService), idempotency),
       ...createContactsRoutes(createContactsController(contactsService), idempotency),
       ...createCardsRoutes(createCardsController(cardsService), idempotency),
       // The sales of the group, read only (step V1): the legacy point of sale writes them.
@@ -1165,6 +1301,7 @@ export function createBackofficeModules(deps: BackofficeDeps): BackofficeModules
       ...createContactGroupsRoutes(createContactGroupsController(contactGroupsService), idempotency),
       ...createProductAttributeGroupsRoutes(productAttributeGroups, idempotency),
       ...createStoreCatalogRoutes(storeCatalog, idempotency, requireOperator, rules.storeCatalogWritePerStore),
+      ...createStoreTrackingRoutes(storeTracking),
       ...createStoreContactsRoutes(storeContacts, idempotency, requireContactsOperator, rules.storeCatalogWritePerStore),
       ...createStoreSalesRoutes(storeSales, rules.storeSalesWritePerStore),
       ...createStoreDocumentsRoutes(storeDocuments, requireDocumentsOperator, rules.storeSalesWritePerStore),
@@ -1181,6 +1318,8 @@ export function createBackofficeModules(deps: BackofficeDeps): BackofficeModules
       ...createStoreIntegrationOrdersRoutes(createStoreIntegrationOrdersController(createStoreIntegrationOrdersService({ databases, indexes: tracked(createIntegrationOrdersIndexGuard(databases, logger, now)), now })), rules.storeIntegrationOrdersWritePerStore),
       // The table reservations of the server of a point of sale (step PT2): write, read and delete by `timestampId`; no operator, no feature, a write budget of its own.
       ...createStoreTableReservationsRoutes(createStoreTableReservationsController(createStoreTableReservationsService({ databases, indexes: tableReservationsIndexes, now })), rules.storeTableReservationsWritePerStore),
+      // The payments of the tables for the server of a point of sale (step PG5): capability, pending payments, one payment and its outcome; no operator, no feature, a write budget of its own.
+      ...createStoreTablePaymentsRoutes(createStoreTablePaymentsController(storeTablePayments), rules.storeTablePaymentsWritePerStore),
       // The registry of events of the server of a point of sale (step OP1): read the numbered events with the current state of their resources, and read and confirm the position; no budget of its own. The stream that tells it when to read (step OP2) has one per key.
       ...createStoreEventsRoutes(createStoreEventsController(storeEvents, storeStream), rules.storeStreamPerStore),
       ...createTobaccosRoutes(tobaccos, rules, idempotency),
@@ -1198,6 +1337,11 @@ export function createBackofficeModules(deps: BackofficeDeps): BackofficeModules
       ...createFliteRoutes(flite, rules, idempotency),
       ...createTrashRoutes(trash, rules, groups, createCrossGroupAuditor({ activityLog, now })),
       ...integrations.routes,
+      // The platform integrators of the partner API (step PG1): the registry of the PSA and the grants of a group.
+      ...createIntegratorsRoutes(createIntegratorsController(integratorsService), rules),
+      ...createIntegratorGrantsRoutes(createIntegratorGrantsController(integratorGrantsService), rules),
+      ...createTableQrRoutes(tableQr, rules),
+      ...createStoreTableQrRoutes(tableQr),
       ...createClientErrorsRoutes(clientErrors, rules),
     ],
     authenticate,
@@ -1218,6 +1362,84 @@ export function createBackofficeModules(deps: BackofficeDeps): BackofficeModules
     storeStream,
     storeMetrics: storeMetricsReporter,
     indexWork,
+  };
+}
+
+/** Everything the partner API (`/partner/v1`) needs. */
+export interface PartnerApiDeps {
+  readonly config: Config;
+  readonly databases: Databases;
+  readonly activityLog: ActivityLog;
+  readonly rateLimiter: RateLimiter;
+  /** The application logger. */
+  readonly logger: Logger;
+  /** Clock in epoch milliseconds; defaults to `Date.now`. */
+  readonly now?: () => number;
+}
+
+/**
+ * Wires the partner API for the platform integrators (`/partner/v1`): the token endpoint, the authentication, `GET /me`. The repositories are the ones of the registry on `/v1`, read again by every request.
+ *
+ * @param deps Configuration, databases, activity log, rate limiter and clock.
+ * @returns The module `createApp` mounts.
+ */
+export function createPartnerModule(deps: PartnerApiDeps): PartnerModule {
+  const { config, databases, activityLog, rateLimiter, logger } = deps;
+  const now = deps.now ?? Date.now;
+  const rules = createRateLimitRules(config);
+  const integrators = createIntegratorsRepository(databases);
+  const tokens = createIntegratorTokensRepository(databases);
+  const grants = createIntegratorGrantsRepository(databases);
+  const groups = createPartnerGroups(databases);
+  const places = createGrantPlaces(databases, now);
+  // The resolution of the codes of the tables (step PG2): the grant is read again on every request, the key and the place too.
+  const tableQrResolver = createTableQrResolver({
+    config: config.tableQr,
+    keys: createTableQrKeysRepository(databases),
+    places: createTableQrPlaceReader(databases),
+    grant: createGrantResolver({ integrators, grants, groups, places, rateLimiter, perGroupPerMinute: config.rateLimitPartnerGroupPerMinute }),
+    groups: createGroupsRepository(databases),
+    rateLimiter,
+    logger,
+    missesPerIntegrator: config.rateLimitPartnerCodeMissPerIntegrator,
+    missesPerKid: config.rateLimitPartnerCodeMissPerKid,
+  });
+  const tableQrResolution = createTableQrResolutionController(tableQrResolver);
+  // The read of the bill of a table (step PG3): the very resolver above, the store presence the orders of the public API use, the currency of the company of the bill.
+  const channelFor = createChannelReader({ state: createStoreStateReader({ groups: createGroupsRepository(databases), databases }), keys: createStoreKeysRepository(databases), events: createStoreEventsRepository(databases), now });
+  const store = createStoreReadiness(channelFor);
+  const tableBillReader = createTableBillReader(databases);
+  const paymentsRepository = createTablePaymentsRepository(databases);
+  const partnerGrant = createGrantResolver({ integrators, grants, groups, places, rateLimiter, perGroupPerMinute: config.rateLimitPartnerGroupPerMinute });
+  const settingsRepository = createSettingsRepository(databases);
+  const tablePayments = createTablePaymentsService({
+    databases,
+    resolver: tableQrResolver,
+    reader: tableBillReader,
+    grant: partnerGrant,
+    groups: createGroupsRepository(databases),
+    integrators,
+    payments: paymentsRepository,
+    refs: createTablePaymentRefsRepository(databases),
+    store,
+    announcer: createStoreEventsService({ databases, logger, now }),
+    paymentIndexes: createTablePaymentsIndexGuard(databases, logger, now),
+    eventIndexes: createStoreEventsIndexGuard(databases, logger, now),
+    limiter: rateLimiter,
+    integratorPlaceBudget: { bucket: rules.tablePaymentsPerIntegratorPlace.bucket, limit: config.rateLimitTablePaymentsPerIntegratorPlace },
+    placeBudget: { bucket: rules.tablePaymentsPerPlace.bucket, limit: config.rateLimitTablePaymentsPerPlace },
+    maxAmountCents: config.tablePaymentsMaxAmountCents,
+    // The kill switch is read from the database, never from the copy in memory (up to 30 s old on another instance): a hold or a confirmation is born only while the switch is on, at the moment it is decided.
+    partnerApiEnabled: async () => securityPolicyOf(await settingsRepository.readSecurityPolicy(), config.rateLimitApiSustainedMode, config.securityPolicyForceReport === 'on').partnerApi === 'enabled',
+    logger,
+    now,
+  });
+  const tableBills = createTableBillsController(createTableBillsService({ resolver: tableQrResolver, reader: tableBillReader, currency: (holder, access, companyId) => readCompanyCurrency(holder, access, databases, companyId), store, ledger: tablePayments.ledgerFacts }));
+  const tablePaymentsRoutes = createPartnerTablePaymentsRoutes(createTablePaymentsController(tablePayments), createIdempotencyStore(databases, idempotencyBodyKey(Buffer.from(config.versionHmacKey.reveal(), 'base64')), now), rules.tablePaymentsWritePerIntegrator, rules.tablePaymentsReadPerIntegrator);
+  return {
+    token: createPartnerTokenEndpoint({ integrators, tokens, rateLimiter, perIntegrator: rules.partnerTokenPerIntegrator, tokenUrl: partnerTokenUrlOf(config.apiPublicBaseUrl), activityLog, apiPublicBaseUrl: config.apiPublicBaseUrl, now }),
+    routes: createPartnerRoutes(createPartnerMe({ integrators, grants, groups, places }), [...createPartnerTableQrRoutes(tableQrResolution, rules.tablePaymentsReadPerIntegrator), ...createPartnerTableBillsRoutes(tableBills, rules.tablePaymentsReadPerIntegrator), ...tablePaymentsRoutes]),
+    authenticate: createAuthenticateIntegrator({ integrators, tokens, rateLimiter, activityLog, apiPublicBaseUrl: config.apiPublicBaseUrl, defaults: { perMinute: config.partnerApiDefaultRateLimitPerMinute, perDay: config.partnerApiDefaultDailyQuota }, now }),
   };
 }
 

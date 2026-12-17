@@ -1,13 +1,13 @@
 import type { ObjectId } from 'mongodb';
 
 /** The kinds of event the store receives, in the order of the contract (`doc/Tasks.md` §9-duovicies.5). */
-export const STORE_EVENT_TYPES = Object.freeze(['order.created', 'order.canceled', 'tableReservation.created', 'tableReservation.updated', 'tableReservation.canceled'] as const);
+export const STORE_EVENT_TYPES = Object.freeze(['order.created', 'order.canceled', 'tableReservation.created', 'tableReservation.updated', 'tableReservation.canceled', 'tableQrKey.rotated', 'tableQr.tableRegenerated', 'tablePayment.held', 'tablePayment.released', 'tablePayment.confirmed'] as const);
 
 /** A kind of event. */
 export type StoreEventType = (typeof STORE_EVENT_TYPES)[number];
 
-/** What an event is about: an order of the integrations or a table reservation. */
-export type StoreEventResourceKind = 'order' | 'tableReservation';
+/** What an event is about: an order of the integrations, a table reservation, a payment of a table (`tablePayment`, the id of a document of `table_payments`) or the QR codes of the tables of the point of sale (the resource is the point of sale itself and the store reads it again with `GET /store-context/table-qr`: the event holds no secret and no table). */
+export type StoreEventResourceKind = 'order' | 'tableReservation' | 'tableQr' | 'tablePayment';
 
 /** Largest page of the events and the default one. */
 export const STORE_EVENTS_MAX_LIMIT = 50;
@@ -39,5 +39,11 @@ export interface StoredStoreEvent {
  * @param type The kind of event.
  */
 export function resourceKindOf(type: StoreEventType): StoreEventResourceKind {
+  if (type.startsWith('tableQr')) {
+    return 'tableQr';
+  }
+  if (type.startsWith('tablePayment.')) {
+    return 'tablePayment';
+  }
   return type.startsWith('order.') ? 'order' : 'tableReservation';
 }

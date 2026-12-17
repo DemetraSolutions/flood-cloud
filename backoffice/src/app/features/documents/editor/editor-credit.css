@@ -19,7 +19,8 @@ fieldset {
   border-block-end: 1px solid var(--color-border);
 }
 
-.row .muted {
+.row .muted,
+.row .serials {
   grid-column: 1 / -1;
 }
 

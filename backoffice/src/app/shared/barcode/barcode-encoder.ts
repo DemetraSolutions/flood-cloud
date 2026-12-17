@@ -1,6 +1,7 @@
 import { BarcodeBar, BarcodeResult, ElementWidths, Symbology } from './barcode.types';
 import { code128Elements, code128Values } from './code128';
 import { eanElements, eanLength } from './ean';
+import { Gs1Element, gs1Code128 } from './gs1';
 
 /**
  * Longest value that is encoded (the codes and barcodes of the products are at most 64
@@ -76,6 +77,34 @@ export function encodeBarcode(value: string): BarcodeResult {
       bars: barsOf(elements, CODE128_QUIET_ZONE),
       width: width + 2 * CODE128_QUIET_ZONE,
       text: value,
+    },
+  };
+}
+
+/**
+ * The GS1-128 symbol of a list of elements (`(01)…(17)…(10)…`): Code 128 that starts with FNC1,
+ * with the human readable line `(01)…(17)…(10)…` as its text. Elements that break the rules of
+ * their identifier (length, character set, check digit, date) are an error, never a symbol.
+ *
+ * @param elements The elements in the order they are written.
+ * @returns The bars as data, or `gs1` when the elements cannot be encoded.
+ * @example
+ * encodeGs1([{ ai: '01', value: '09501101530003' }]) // { ok: true, symbol: { symbology: 'gs1128', ... } }
+ */
+export function encodeGs1(elements: readonly Gs1Element[]): BarcodeResult {
+  const encoded = gs1Code128(elements);
+  if (!encoded.ok) {
+    return { ok: false, issue: 'gs1' };
+  }
+  const widths = code128Elements(encoded.values);
+  const width = widths.reduce((total, item) => total + item, 0);
+  return {
+    ok: true,
+    symbol: {
+      symbology: 'gs1128',
+      bars: barsOf(widths, CODE128_QUIET_ZONE),
+      width: width + 2 * CODE128_QUIET_ZONE,
+      text: encoded.text,
     },
   };
 }

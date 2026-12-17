@@ -58,10 +58,10 @@ export interface ChannelReaderDeps {
  * @param deps The collaborators.
  * @returns A function from the access and the place to the state of the channel and the presence the state was made from.
  */
-export function createChannelReader(deps: ChannelReaderDeps): (access: GroupAccess, placeId: ObjectId) => Promise<{ readonly channel: ChannelState; readonly presence: StoreChannelPresence | undefined }> {
+export function createChannelReader(deps: ChannelReaderDeps): (access: GroupAccess, placeId: ObjectId) => Promise<{ readonly channel: ChannelState; readonly presence: StoreChannelPresence | undefined; readonly keyId: ObjectId | null }> {
   return async (access, placeId) => {
     const [assessment, key, presences] = await Promise.all([deps.state.assess(access.groupId, placeId, new Date(deps.now())), deps.keys.findActiveOfPlace(access.groupId, placeId), deps.events.presences([placeId])]);
     const presence = presences[0];
-    return { channel: channelOf({ operational: assessment.kind === 'ok', hasKey: key !== null, ackedSeq: presence?.ackedSeq ?? null, seenAt: presence?.seenAt ?? null }, deps.now()), presence };
+    return { channel: channelOf({ operational: assessment.kind === 'ok', hasKey: key !== null, ackedSeq: presence?.ackedSeq ?? null, seenAt: presence?.seenAt ?? null }, deps.now()), presence, keyId: key === null ? null : key.id };
   };
 }

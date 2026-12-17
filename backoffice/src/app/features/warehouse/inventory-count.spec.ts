@@ -387,6 +387,29 @@ describe('InventoryCount', () => {
       expect(root.querySelector('[role="tablist"]')).toBeNull();
     });
 
+    it('lists the anomalies the confirmation found, and no box when there are none', async () => {
+      const done = { ...CONFIRMATION, phase: 'done' as const };
+      const anomalies = { lotUnknown: 2, lotCodeTaken: 1, expiryRequired: 3, lotLimitReached: 1, serialLimitReached: 4 };
+      const found = await render({ session: fakeSession({ state: 'confirmed', confirmation: { ...done, anomalies } }) });
+      const items = [...found.root.querySelectorAll('.warning li')].map((li) => li.textContent?.trim());
+      expect(found.root.querySelector('.warning')?.textContent).toContain('WAREHOUSE.LOTS.INVENTORY.ANOMALIES_TITLE');
+      expect(items).toHaveLength(5);
+      expect(items[0]).toContain('WAREHOUSE.LOTS.INVENTORY.ANOMALY_LOT_UNKNOWN');
+      expect(items[0]).toContain('"count":"2"');
+      expect(items.join(' ')).toContain('ANOMALY_LOT_CODE_TAKEN');
+      expect(items.join(' ')).toContain('ANOMALY_EXPIRY_REQUIRED');
+      expect(items.join(' ')).toContain('ANOMALY_LOT_LIMIT_REACHED');
+      expect(items.join(' ')).toContain('ANOMALY_SERIAL_LIMIT_REACHED');
+      TestBed.resetTestingModule();
+      document.body.replaceChildren();
+      const empty = await render({ session: fakeSession({ state: 'confirmed', confirmation: { ...done, anomalies: {} } }) });
+      expect(empty.root.querySelector('.warning')).toBeNull();
+      TestBed.resetTestingModule();
+      document.body.replaceChildren();
+      const absent = await render({ session: fakeSession({ state: 'confirmed', confirmation: done }) });
+      expect(absent.root.querySelector('.warning')).toBeNull();
+    });
+
     it('has no link to the movements when it wrote none', async () => {
       const none = await render({ session: fakeSession({ state: 'confirmed', confirmation: CONFIRMATION }) });
       expect(none.root.querySelector('a.movements-link')).toBeNull();

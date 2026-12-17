@@ -252,7 +252,7 @@ describe('lineReady', () => {
 
 describe('creditLinesOf', () => {
   it('lists the selected rows with their quantity', () => {
-    const model = { ...ready(), credit: [{ index: 0, selected: true, qt: '2' }, { index: 1, selected: false, qt: '1' }, { index: 2, selected: true, qt: 'x' }] };
+    const model = { ...ready(), credit: [{ index: 0, selected: true, qt: '2', serials: [] }, { index: 1, selected: false, qt: '1', serials: [] }, { index: 2, selected: true, qt: 'x', serials: [] }] };
     expect(creditLinesOf(model)).toEqual([{ index: 0, qt: 2 }, { index: 2, qt: 0 }]);
   });
 });
@@ -280,9 +280,9 @@ describe('previewReady', () => {
     const credit = ctxOf('credit-note', { creditFrom: 'i1' });
     expect(previewReady(ready({ contactId: '', lines: [] }), credit)).toBe(true);
     expect(previewReady(ready({ creditMode: 'partial', credit: [] }), credit)).toBe(false);
-    expect(previewReady(ready({ creditMode: 'partial', credit: [{ index: 0, selected: false, qt: '1' }] }), credit)).toBe(false);
-    expect(previewReady(ready({ creditMode: 'partial', credit: [{ index: 0, selected: true, qt: '' }] }), credit)).toBe(false);
-    expect(previewReady(ready({ creditMode: 'partial', credit: [{ index: 0, selected: true, qt: '1' }, { index: 1, selected: false, qt: '' }] }), credit)).toBe(true);
+    expect(previewReady(ready({ creditMode: 'partial', credit: [{ index: 0, selected: false, qt: '1', serials: [] }] }), credit)).toBe(false);
+    expect(previewReady(ready({ creditMode: 'partial', credit: [{ index: 0, selected: true, qt: '', serials: [] }] }), credit)).toBe(false);
+    expect(previewReady(ready({ creditMode: 'partial', credit: [{ index: 0, selected: true, qt: '1', serials: [] }, { index: 1, selected: false, qt: '', serials: [] }] }), credit)).toBe(true);
   });
 });
 
@@ -422,7 +422,7 @@ describe('buildBody', () => {
     it('asks a credit note of an invoice as a whole, or by lines', () => {
       const total = buildBody(ready(), ctxOf('credit-note', { creditFrom: 'i1' }), false);
       expect(total).toEqual({ type: 'credit-note', companyId: 'c1', placeId: 'p1', date: '2026-12-04T12:00:00.000Z', fromDocumentId: 'i1' });
-      const partial = buildBody(ready({ creditMode: 'partial', credit: [{ index: 1, selected: true, qt: '2' }] }), ctxOf('credit-note', { creditFrom: 'i1', warehouse: true }), false);
+      const partial = buildBody(ready({ creditMode: 'partial', credit: [{ index: 1, selected: true, qt: '2', serials: [] }] }), ctxOf('credit-note', { creditFrom: 'i1', warehouse: true }), false);
       expect(partial).toMatchObject({ creditLines: [{ index: 1, qt: 2 }], loadStock: true });
     });
   });
@@ -568,5 +568,74 @@ describe('the whole transport of the form', () => {
     for (const [field, path] of Object.entries(paths)) {
       expect(formPath(field, []), field).toBe(path);
     }
+  });
+});
+
+describe('lots and serial numbers in the form', () => {
+  const lines = (...changes: object[]) => changes.map((change, at) => ({ ...newLine(at + 1), productId: `p${at + 1}`, ...change }));
+  const tracking = (...entries: [string, 'lot' | 'lotExpiry' | 'serial' | 'none'][]) => new Map(entries);
+  const sent = (model: EditorModel, kinds: BodyContext['tracking']) => (buildBody(model, ctxOf('delivery', { tracking: kinds }), false)['lines'] as Record<string, unknown>[]);
+
+  it('sends the lot of a product tracked by lot and the serial numbers of a product tracked by serial number', () => {
+    const model = ready({ lines: lines({ lotId: 'l1' }, { serials: [' A ', '', 'B '] }) });
+    expect(sent(model, tracking(['p1', 'lotExpiry'], ['p2', 'serial']))).toEqual([
+      expect.objectContaining({ productId: 'p1', lotId: 'l1' }),
+      expect.objectContaining({ productId: 'p2', serials: ['A', 'B'] }),
+    ]);
+    const first = sent(model, tracking(['p1', 'lotExpiry'], ['p2', 'serial']))[0];
+    expect(first).not.toHaveProperty('serials');
+  });
+
+  it('sends what the line holds while the tracking of its product is not known, and nothing for an untracked one', () => {
+    const model = ready({ lines: lines({ lotId: 'l1', serials: ['A'] }) });
+    expect(sent(model, tracking())[0]).toMatchObject({ lotId: 'l1', serials: ['A'] });
+    expect(sent(model, tracking(['p1', 'none']))[0]).not.toHaveProperty('lotId');
+    expect(sent(model, tracking(['p1', 'none']))[0]).not.toHaveProperty('serials');
+    expect(sent(model, tracking(['p1', 'serial']))[0]).not.toHaveProperty('lotId');
+    expect(sent(model, tracking(['p1', 'lot']))[0]).not.toHaveProperty('serials');
+  });
+
+  it('sends none of them when the group does not track the stock, or for a free line', () => {
+    const model = ready({ lines: [...lines({ lotId: 'l1', serials: ['A'] }), { ...newLine(9), name: 'x', taxId: 't', lotId: 'l1', serials: ['A'] }] });
+    for (const line of sent(model, null)) {
+      expect(line).not.toHaveProperty('lotId');
+      expect(line).not.toHaveProperty('serials');
+    }
+    expect(sent(model, undefined)[0]).not.toHaveProperty('lotId');
+    const free = sent(model, tracking())[1];
+    expect(free).not.toHaveProperty('lotId');
+    expect(free).not.toHaveProperty('serials');
+  });
+
+  it('keeps the lot and the serial numbers of the document being changed, and starts a converted one without them', () => {
+    const detail = fakeDocument({ lines: [{ ...fakeDocument().lines[0], productId: 'p1', lot: { id: 'l1', code: 'A', expiry: null }, serials: ['S1', 'S2'] }] });
+    const taxes: GroupTaxRate[] = [];
+    const edit = modelFromDetail(detail, 'edit', '2026-12-04', taxes, rulesOf('invoice'), () => 1);
+    expect(edit.lines[0]).toMatchObject({ lotId: 'l1', serials: ['S1', 'S2'] });
+    const convert = modelFromDetail(detail, 'convert', '2026-12-04', taxes, rulesOf('invoice'), () => 1);
+    expect(convert.lines[0]).toMatchObject({ lotId: '', serials: [] });
+    const lost = modelFromDetail({ ...detail, lines: [{ ...detail.lines[0], lot: { id: null, code: 'X', expiry: null } }] }, 'edit', '2026-12-04', taxes, rulesOf('invoice'), () => 1);
+    expect(lost.lines[0].lotId).toBe('');
+  });
+
+  it('is not ready while the serial numbers of a line are repeated', () => {
+    expect(lineReady({ ...newLine(1), productId: 'p1', serials: ['A', 'B'] })).toBe(true);
+    expect(lineReady({ ...newLine(1), productId: 'p1', serials: ['A', 'A'] })).toBe(false);
+  });
+
+  it('names the serial numbers a credit note takes back, and finds their field', () => {
+    const model = { ...ready(), credit: [{ index: 0, selected: true, qt: '2', serials: ['A', 'B'] }, { index: 1, selected: true, qt: '1', serials: [] }] };
+    expect(creditLinesOf(model)).toEqual([{ index: 0, qt: 2, serials: ['A', 'B'] }, { index: 1, qt: 1 }]);
+    expect(formPath('creditLines.1.serials', [0, 1])).toBe('credit.1.serials');
+    expect(formPath('creditLines.0.qt', [0, 1])).toBe('credit.0.qt');
+    const ctx = ctxOf('credit-note', { creditFrom: 'i1' });
+    expect(previewReady({ ...model, creditMode: 'partial' }, ctx)).toBe(true);
+    expect(previewReady({ ...model, creditMode: 'partial', credit: [{ index: 0, selected: true, qt: '2', serials: ['A', 'A'] }] }, ctx)).toBe(false);
+  });
+
+  it('finds the field of the lot and the serial numbers of a line', () => {
+    expect(formPath('lines.2.lotId', [])).toBe('lines.2.lotId');
+    expect(formPath('lines.2.lots', [])).toBe('lines.2.lotId');
+    expect(formPath('lines.2.serials', [])).toBe('lines.2.serials');
   });
 });

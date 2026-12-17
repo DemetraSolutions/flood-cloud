@@ -1,0 +1,196 @@
+<section class="table-qr" aria-labelledby="table-qr-title">
+  <div class="heading">
+    <h3 id="table-qr-title">{{ 'PLACES.TABLE_QR.TITLE' | t }}</h3>
+    <fc-quick-help entryId="place-table-qr" />
+  </div>
+
+  @if (loadError()) {
+    <fc-error-state
+      [title]="'PLACES.TABLE_QR.LOAD_ERROR' | t"
+      [message]="errorKey() | t"
+      [requestId]="loadError()?.requestId ?? null"
+      (retry)="reload()"
+    />
+  } @else if (info(); as qr) {
+    @if (storeWarning()) {
+      <p class="warning" role="alert">{{ 'PLACES.TABLE_QR.STORE_NOT_NOTIFIED' | t }}</p>
+    }
+    @if (!qr.enabled) {
+      <p role="status">{{ 'PLACES.TABLE_QR.OFF' | t }}</p>
+      <p>
+        <a [routerLink]="integrationsLink()">{{ 'PLACES.TABLE_QR.OFF_LINK' | t }}</a>
+      </p>
+    } @else if (qr.mode === 'dynamic') {
+      <p role="status">{{ 'PLACES.TABLE_QR.MODE_DYNAMIC' | t }}</p>
+      <p class="note">{{ 'PLACES.TABLE_QR.DYNAMIC_HINT' | t }}</p>
+    } @else {
+      <p role="status">{{ 'PLACES.TABLE_QR.MODE_STATIC' | t }}</p>
+      @if (qr.rotationAdvised) {
+        <p class="warning" role="alert">{{ 'PLACES.TABLE_QR.ROTATION_ADVISED' | t }}</p>
+      }
+    }
+
+    @if (qr.enabled && qr.keyState === 'ready') {
+      <p class="note">
+        {{ 'PLACES.TABLE_QR.KEY_CREATED' | t: { when: qr.createdAt ? when(qr.createdAt) : '' } }}
+        @if (qr.rotatedAt) {
+          {{ 'PLACES.TABLE_QR.KEY_ROTATED' | t: { when: when(qr.rotatedAt) } }}
+        }
+      </p>
+    }
+
+    @if (qr.enabled && qr.mode === 'static') {
+      @if (qr.keyState === 'missing') {
+        <p>{{ 'PLACES.TABLE_QR.KEY_MISSING' | t }}</p>
+        @if (canManage()) {
+          <div class="row-actions">
+            <button fc-button [loading]="busy()" (click)="activate()">
+              {{ 'PLACES.TABLE_QR.ACTIVATE' | t }}
+            </button>
+          </div>
+        }
+      } @else {
+        <div class="toolbar">
+          <fc-select
+            [label]="'PLACES.TABLE_QR.ROOM' | t"
+            [placeholder]="'PLACES.TABLE_QR.ALL_ROOMS' | t"
+            [options]="roomOptions()"
+            [value]="roomId()"
+            (valueChange)="onRoom($event)"
+          />
+          <button
+            fc-button
+            variant="secondary"
+            [disabled]="qr.tables.length === 0"
+            (click)="print()"
+          >
+            {{ 'PLACES.TABLE_QR.PRINT' | t }}
+          </button>
+        </div>
+        <p class="note">{{ 'PLACES.TABLE_QR.PRINT_HINT' | t }}</p>
+        @if (qr.tables.length === 0) {
+          <p role="status">{{ 'PLACES.TABLE_QR.EMPTY' | t }}</p>
+        } @else {
+          <table>
+            <caption class="visually-hidden">
+              {{ 'PLACES.TABLE_QR.TITLE' | t }}
+            </caption>
+            <thead>
+              <tr>
+                <th scope="col">{{ 'PLACES.TABLE_QR.COL_QR' | t }}</th>
+                <th scope="col">{{ 'PLACES.TABLE_QR.COL_TABLE' | t }}</th>
+                <th scope="col">{{ 'PLACES.TABLE_QR.COL_ROOM' | t }}</th>
+                <th scope="col">{{ 'PLACES.TABLE_QR.COL_ACTIONS' | t }}</th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (row of qr.tables; track row.tableId) {
+                <tr>
+                  <td>
+                    <fc-qr-code [value]="row.url!" [label]="label(row)" [size]="96" />
+                  </td>
+                  <th scope="row">{{ row.tableName }}</th>
+                  <td>{{ row.roomName }}</td>
+                  <td class="row-actions">
+                    <button
+                      fc-button
+                      variant="secondary"
+                      type="button"
+                      (click)="download(row)"
+                    >
+                      {{ 'PLACES.TABLE_QR.DOWNLOAD' | t }}
+                    </button>
+                    @if (canManage()) {
+                      <button
+                        fc-button
+                        variant="ghost"
+                        type="button"
+                        [disabled]="busy()"
+                        (click)="askRegenerate(row)"
+                      >
+                        {{ 'PLACES.TABLE_QR.REGENERATE' | t }}
+                      </button>
+                    }
+                  </td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        }
+        <fc-cursor-paginator
+          [limit]="limit()"
+          [limits]="limits"
+          [nextCursor]="next()"
+          [hasPrevious]="hasPrevious()"
+          [loading]="loading()"
+          (previousPage)="goPrevious()"
+          (nextPage)="goNext($event)"
+          (limitChange)="onLimit($event)"
+        />
+      }
+    }
+
+    @if (qr.enabled && qr.keyState === 'ready' && canRotate()) {
+      <div class="row-actions">
+        <button fc-button variant="danger" [disabled]="busy()" (click)="askRotate()">
+          {{ 'PLACES.TABLE_QR.ROTATE' | t }}
+        </button>
+      </div>
+    }
+
+    @if (sheetOpen()) {
+      <div class="sheet">
+        @for (row of qr.tables; track row.tableId) {
+          <figure>
+            <fc-qr-code [value]="row.url!" [label]="label(row)" [size]="200" />
+            <figcaption>
+              <strong>{{ row.tableName }}</strong>
+              <span>{{ row.roomName }}</span>
+            </figcaption>
+          </figure>
+        }
+      </div>
+    }
+  } @else if (loading()) {
+    <p role="status">{{ 'COMMON.LOADING' | t }}</p>
+  }
+</section>
+
+<fc-confirm-dialog
+  [alert]="true"
+  [heading]="'PLACES.TABLE_QR.REGENERATE_TITLE' | t"
+  [message]="
+    'PLACES.TABLE_QR.REGENERATE_MESSAGE'
+      | t: { table: regenerating()?.tableName ?? '', room: regenerating()?.roomName ?? '' }
+  "
+  [confirmLabel]="'PLACES.TABLE_QR.REGENERATE' | t"
+  [danger]="true"
+  [busy]="busy()"
+  [open]="regenerateOpen()"
+  (openChange)="regenerateOpen.set($event)"
+  (confirmed)="confirmRegenerate()"
+/>
+
+<fc-confirm-dialog
+  [alert]="true"
+  [heading]="'PLACES.TABLE_QR.ROTATE_TITLE' | t"
+  [message]="'PLACES.TABLE_QR.ROTATE_MESSAGE' | t"
+  [confirmLabel]="'PLACES.TABLE_QR.ROTATE_CONTINUE' | t"
+  [danger]="true"
+  [open]="rotateConfirmOpen()"
+  (openChange)="rotateConfirmOpen.set($event)"
+  (confirmed)="continueRotate()"
+/>
+
+<fc-password-dialog
+  [heading]="'PLACES.TABLE_QR.ROTATE_PASSWORD_TITLE' | t"
+  [message]="'PLACES.TABLE_QR.ROTATE_PASSWORD_MESSAGE' | t"
+  [confirmLabel]="'PLACES.TABLE_QR.ROTATE' | t"
+  [danger]="true"
+  [busy]="busy()"
+  [error]="rotateError()"
+  [failure]="rotateFailure()"
+  [open]="rotateOpen()"
+  (openChange)="rotateOpen.set($event)"
+  (confirmed)="confirmRotate($event)"
+/>

@@ -131,10 +131,11 @@ void main() {
     test('the position is confirmed even when it is 0', () async {
       env = await Env.create();
       await env.startAndConnect();
-      await waitFor(() => env.acks.isNotEmpty, reason: 'ack');
+      // The server records the request before the client sees the response
+      // and logs 'ack:0', so wait for the callback, not for the request.
+      await waitFor(() => env.observed.log.contains('ack:0'), reason: 'ack');
       expect(env.acks.single.json, {'acknowledged': 0});
       expect(env.sink.resyncs, [0]);
-      expect(env.observed.log, contains('ack:0'));
     });
 
     test('409 eventsExpired realigns the same way', () async {

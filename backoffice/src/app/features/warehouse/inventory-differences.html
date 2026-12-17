@@ -21,7 +21,12 @@
     [emptyTitle]="'WAREHOUSE.INVENTORY.DIFFERENCES.EMPTY' | t"
     [emptyMessage]="'WAREHOUSE.INVENTORY.DIFFERENCES.EMPTY_MESSAGE' | t"
   >
-    <ng-template fcCell="name" let-row>{{ nameOf(row) }}</ng-template>
+    <ng-template fcCell="name" let-row>
+      {{ nameOf(row) }}
+      @if (row.tracked; as tracked) {
+        <fc-inventory-tracked [tracked]="tracked" />
+      }
+    </ng-template>
   </fc-data-table>
 
   <fc-cursor-paginator

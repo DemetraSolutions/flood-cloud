@@ -1,0 +1,32 @@
+<div class="entry" (keydown.enter)="onEnter($event)" (paste)="onPaste($event)">
+  <fc-text-field
+    #field
+    class="field"
+    [label]="label()"
+    [hint]="hint() ?? ('SHARED.SERIALS.HINT' | t)"
+    [error]="error()"
+    autocomplete="off"
+    autocapitalize="off"
+    spellcheck="false"
+    [value]="draft()"
+    (valueChange)="draft.set($event)"
+    (blurred)="onBlur()"
+  />
+  <button fc-button variant="secondary" type="button" (click)="onAddClick()">{{ 'SHARED.SERIALS.ADD' | t }}</button>
+</div>
+<p class="status" role="status" aria-live="polite">{{ count() }}</p>
+@if (note(); as message) {
+  <p class="status" aria-live="polite">{{ message }}</p>
+}
+@if (serials().length > 0) {
+  <ul class="list" [attr.aria-label]="'SHARED.SERIALS.LIST' | t">
+    @for (serial of serials(); track serial; let i = $index) {
+      <li>
+        <span class="number">{{ serial }}</span>
+        <button fc-button variant="ghost" type="button" [attr.aria-label]="'SHARED.SERIALS.REMOVE_NAMED' | t: { serial }" (click)="remove(i)">
+          {{ 'SHARED.SERIALS.REMOVE' | t }}
+        </button>
+      </li>
+    }
+  </ul>
+}

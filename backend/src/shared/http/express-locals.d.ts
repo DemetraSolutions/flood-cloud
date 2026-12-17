@@ -3,7 +3,7 @@ import type { GroupRead } from '../security/scope/group-read.ts';
 import type { ValidatedInput } from '../validation/middleware.ts';
 import type { ObjectId } from 'mongodb';
 import type { McpPrincipal } from '../../modules/mcp/mcp.types.ts';
-import type { ApiKeyPrincipal, AuthPrincipal, StorePrincipal } from '../security/scope/principal.ts';
+import type { ApiKeyPrincipal, AuthPrincipal, IntegratorPrincipal, StorePrincipal } from '../security/scope/principal.ts';
 import type { StoreOperator } from '../../modules/product-catalog/caller.ts';
 
 declare global {
@@ -23,6 +23,10 @@ declare global {
       storeOperator?: StoreOperator;
       /** Verified API key principal, set by the API key authentication of `/public/v1`; never set together with `auth` or `store`. */
       apiKey?: ApiKeyPrincipal;
+      /** Verified integrator principal, set by the authentication of `/partner/v1`; never set together with `auth`, `store` or `apiKey`. */
+      integrator?: IntegratorPrincipal;
+      /** Set by the builder on the `/partner/v1` routes that declare `singleUseProof`: the authentication of the integrator then records the `jti` of the DPoP proof once and refuses a proof that was already used. */
+      singleUseProof?: true;
       /** Verified MCP token of the request, set by the authentication of `/mcp` (together with `auth`, the principal rebuilt from the user of the token); never set on `/v1` or `/public/v1`. */
       mcp?: McpPrincipal;
       /** Id of the session whose access token authenticated the request, set by the user authentication. */

@@ -24,6 +24,12 @@ class Host {
   readonly blurs = signal(0);
 }
 
+@Component({
+  imports: [Textarea],
+  template: `<fc-textarea label="Chiave" spellcheck="false" autocomplete="off" autocapitalize="off" />`,
+})
+class AttributesHost {}
+
 @Component({ imports: [Textarea], template: `<fc-textarea label="Codice" code />` })
 class CodeHost {}
 
@@ -109,5 +115,14 @@ describe('Textarea', () => {
     const field = fixture.debugElement.children[0].componentInstance as Textarea;
     field.focus();
     expect(document.activeElement).toBe(area);
+  });
+
+  it('sets the attributes that keep the browser away from the text', async () => {
+    const fixture = TestBed.createComponent(AttributesHost);
+    await fixture.whenStable();
+    const area = (fixture.nativeElement as HTMLElement).querySelector('textarea')!;
+    expect(area.getAttribute('spellcheck')).toBe('false');
+    expect(area.getAttribute('autocomplete')).toBe('off');
+    expect(area.getAttribute('autocapitalize')).toBe('off');
   });
 });

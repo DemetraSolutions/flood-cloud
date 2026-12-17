@@ -1,4 +1,5 @@
-import type { ObjectId } from 'mongodb';
+import { ObjectId } from 'mongodb';
+import type { Tracking } from '../products/products.tracking.ts';
 
 /** Deepest level of components the resolution follows: a product is level 0, its components are level 1, and so on. A component below this level is not followed. */
 export const MAX_STOCK_DEPTH = 10;
@@ -21,6 +22,8 @@ export interface StockBarcode {
   readonly value: unknown;
   /** How many load units one reading of the barcode loads. */
   readonly qtLoad: unknown;
+  /** The lot this barcode row is the label of (step LT1: a lot barcode); absent for an ordinary barcode. */
+  readonly lotId?: unknown;
 }
 
 /**
@@ -42,6 +45,8 @@ export interface StockProduct {
   readonly measureLoad: unknown;
   /** `lastAveragePrice.total.weightedAveragePrice` as stored, `null` when absent. */
   readonly weightedAveragePrice: unknown;
+  /** The tracking of the stock of the product (D-42): absent or `none` for a product that is not tracked. */
+  readonly tracking?: Tracking;
 }
 
 /** A line to move: a product, how much, and in which unit. */
@@ -56,6 +61,40 @@ export interface StockLine {
   readonly barcode?: string;
   /** The choices of a modular menu (only for a product that is not kept in stock): each is a product with the quantity the till has already scaled. */
   readonly modularSelections?: readonly { readonly productId: string; readonly quantity: number }[];
+  /** The lots the quantity is taken from or put in (a product tracked by lot), each with its quantity in the unit of the line: they add up to the quantity of the line. `lotId` is the hexadecimal id of the lot, or `-` for the part that belongs to no lot. Without it the stock service allocates automatically. */
+  readonly lots?: readonly { readonly lotId: string; readonly quantity: number }[];
+  /** A lot created by this very line (a load of a product tracked by lot): it takes the whole quantity of the line. */
+  readonly newLot?: { readonly code: string; readonly expiry: Date | null };
+  /** The serial numbers moved by the line (a product tracked by serial number): as many as the quantity of the line in load units. */
+  readonly serials?: readonly string[];
+  /** The lot a sale, a return or a copied document line says the goods are of (step LT3): by id, else by code. With `pinned` the lot was resolved when the line was written and `id` is the final answer (no id: the unassigned stock): a lot created, renamed or deleted since never moves the goods of the line. It never refuses: what cannot be honoured (the lot is unknown, or goes below zero) becomes an anomaly. Excludes `lots` and `newLot`. */
+  readonly lotRef?: { readonly id?: string; readonly code?: string; readonly pinned?: true };
+  /** The line comes from an origin that is never refused for what it says of lots and serial numbers (a sale, a return, a copied document line): a serial number or a lot of a product that is not tracked is ignored, and the count of its serial numbers may differ from its quantity. (The lot of the barcode of a line in sale units is honoured whatever this says.) */
+  readonly soft?: true;
+}
+
+/** The lot a soft line points to, converted to load units: the lot as the line named it, or the one its barcode is the label of. */
+export interface SoftLot {
+  /** The id of the lot (hexadecimal). */
+  readonly lotId?: string;
+  /** The code of the lot. */
+  readonly code?: string;
+  /** The resolution was made when the line was written: only `lotId` counts. */
+  readonly pinned?: true;
+  /** `ref`: named by the line; `barcode`: the lot of the barcode that was read (a lot that is gone is `lotMissing`, not `lotUnknown`). */
+  readonly via: 'ref' | 'barcode';
+  /** How much of the line is of the lot, in load units, positive. */
+  readonly quantity: number;
+}
+
+/** What a line of a tracked product asks for, resolved to load units: the quantity of each lot (a lot the line creates carries its data and no id) and the serial numbers. */
+export interface LineAllocation {
+  readonly lots: readonly ({ readonly lotId: string; readonly quantity: number } | { readonly lotId: null; readonly newLot: { readonly code: string; readonly expiry: Date | null }; readonly quantity: number })[];
+  readonly serials?: readonly string[];
+  /** The lots the soft lines of the product point to (step LT3). */
+  readonly softLots?: readonly SoftLot[];
+  /** `true` when every line that gave an allocation is soft: the stock never refuses it. */
+  readonly soft?: true;
 }
 
 /** Which way a set of lines moves the stock. */
@@ -68,16 +107,24 @@ export type StockDirection = 'unload' | 'load';
  * `noCashStorage`: the point of sale has no storage of the cash desks, nothing was moved; `multipleCashStorages`: it has more than one, the last was used;
  * `invalidQuantity`: the quantity of a product, converted to its load unit and added up, is not a finite number (a huge quantity over a tiny ratio): that product is not moved;
  * `ruleMissing`: the group has no warehouse rule for the cash desk of that type (or its sign is not the right one), the movement of that type was not written.
+ * The anomalies of the tracked products (D-42): `lotNotSpecified`: a load without a lot went to the unassigned part; `lotShortfall`: an unload the lots and the unassigned stock did not cover left the unassigned part negative; `allocationLimit`: an automatic allocation took from the most lots of a line and the rest went to the unassigned part; `lotMissing`: the lot was deleted meanwhile and its part went to the
+ * unassigned stock; `lotUnknown`: a sale (or another line that never refuses) named a lot the product does not have, and its part went to the unassigned stock (never to another lot); `lotOverdrawn`: a lot a line named went below zero, because the goods physically left; `serialsNotSpecified`: a product tracked by serial number was moved without serial numbers, only its total moved; `serialDuplicate`: a serial number was loaded that is in stock already, the total moved and the number was not added; `serialNotInStock`: a serial number
+ * to unload is not in that storage, the total moved and the number was not removed; `serialLimitReached`: the product has the most serial numbers in stock, the total moved and the number was not added.
  */
 export type StockAnomaly =
-  | { readonly code: 'productMissing' | 'invalidRatio' | 'cycle' | 'tooDeep' | 'invalidQuantity'; readonly productId: string }
+  | { readonly code: 'productMissing' | 'invalidRatio' | 'cycle' | 'tooDeep' | 'invalidQuantity' | 'lotNotSpecified' | 'lotShortfall' | 'allocationLimit' | 'lotMissing' | 'lotUnknown' | 'lotOverdrawn' | 'serialsNotSpecified' | 'serialDuplicate' | 'serialNotInStock' | 'serialLimitReached'; readonly productId: string }
   | { readonly code: 'tooManyProducts' | 'noCashStorage' | 'multipleCashStorages' }
   | { readonly code: 'ruleMissing'; readonly type: 'L' | 'D' };
+
+/** The anomalies that never refuse or undo anything, even where a movement is never written in part (a manual operation): the data was gone around and the goods moved. */
+export const SOFT_ANOMALIES: readonly StockAnomaly['code'][] = Object.freeze(['invalidRatio', 'lotNotSpecified', 'lotShortfall', 'allocationLimit', 'serialsNotSpecified']);
 
 /** What {@link resolveStockLines} returns. */
 export interface StockResolution {
   /** The change of the stock of each product (hexadecimal id), in load units, signed (an unload is negative), rounded to {@link STOCK_DECIMALS} decimals; no entry is zero. */
   readonly deltas: Map<string, number>;
+  /** What the lines of the tracked products asked for (hexadecimal id of the product), in load units; only the lines that named a lot, a new lot or serial numbers have an entry. */
+  readonly allocations: Map<string, LineAllocation>;
   readonly anomalies: StockAnomaly[];
 }
 
@@ -133,8 +180,32 @@ export function resolveStockLines(lines: readonly StockLine[], direction: StockD
   const note = (anomaly: Extract<StockAnomaly, { readonly productId: string }>): void => {
     anomalies.set(`${anomaly.code}:${anomaly.productId}`, anomaly);
   };
+  const allocations = new Map<string, LineAllocation>();
   const add = (productId: string, amount: number): void => {
     raw.set(productId, (raw.get(productId) ?? 0) + sign * amount);
+  };
+  /** Keeps what a line asks for, converted like the line is: its lots in the same unit, then every quantity in load units. A soft line also keeps the lot it points to, by id or code, or the one its barcode is the label of. */
+  const allocate = (line: StockLine, amount: number, product: StockProduct): void => {
+    const lotOfBarcode = line.unit === 'sale' && line.lotRef === undefined && line.lots === undefined && line.newLot === undefined && line.barcode !== undefined ? product.barcode.find((entry) => entry.value === line.barcode && entry.lotId instanceof ObjectId)?.lotId : undefined;
+    const soft: SoftLot[] =
+      line.lotRef !== undefined
+        ? [{ ...(line.lotRef.id === undefined ? {} : { lotId: line.lotRef.id }), ...(line.lotRef.code === undefined ? {} : { code: line.lotRef.code }), ...(line.lotRef.pinned === true ? { pinned: true as const } : {}), via: 'ref', quantity: roundStock(amount) }]
+        : lotOfBarcode instanceof ObjectId
+          ? [{ lotId: lotOfBarcode.toHexString(), via: 'barcode', quantity: roundStock(amount) }]
+          : [];
+    if (line.lots === undefined && line.newLot === undefined && line.serials === undefined && soft.length === 0) {
+      return;
+    }
+    const factor = amount / line.quantity;
+    const known = allocations.get(line.productId);
+    // A line that is only the label of a lot (the barcode that was read) never refuses either.
+    const lineSoft = line.soft === true || (lotOfBarcode instanceof ObjectId && line.serials === undefined);
+    allocations.set(line.productId, {
+      lots: [...(known?.lots ?? []), ...(line.lots ?? []).map((lot) => ({ lotId: lot.lotId, quantity: roundStock(lot.quantity * factor) })), ...(line.newLot === undefined ? [] : [{ lotId: null, newLot: line.newLot, quantity: roundStock(line.quantity * factor) }])],
+      ...(line.serials === undefined && known?.serials === undefined ? {} : { serials: [...(known?.serials ?? []), ...(line.serials ?? [])] }),
+      ...(soft.length === 0 && known?.softLots === undefined ? {} : { softLots: [...(known?.softLots ?? []), ...soft] }),
+      ...((known === undefined ? lineSoft : known.soft === true && lineSoft) ? { soft: true } : {}),
+    });
   };
   /** The conversion ratio of a product, `1` (with the anomaly) when it is not usable. */
   const ratioOf = (product: StockProduct, productId: string): number => {
@@ -175,10 +246,14 @@ export function resolveStockLines(lines: readonly StockLine[], direction: StockD
     } else if (product.type !== 'service') {
       if (product.availability['warehouse'] === true) {
         if (line.unit === 'sale') {
-          add(line.productId, line.quantity / ratioOf(product, line.productId));
+          const amount = line.quantity / ratioOf(product, line.productId);
+          add(line.productId, amount);
+          allocate(line, amount, product);
         } else {
           const multiplier = line.barcode === undefined ? null : positive(product.barcode.find((entry) => entry.value === line.barcode)?.qtLoad);
-          add(line.productId, line.quantity * (multiplier ?? 1));
+          const amount = line.quantity * (multiplier ?? 1);
+          add(line.productId, amount);
+          allocate(line, amount, product);
         }
       } else {
         if (product.bundleProducts.length > 0) {
@@ -200,5 +275,5 @@ export function resolveStockLines(lines: readonly StockLine[], direction: StockD
       deltas.set(productId, rounded);
     }
   }
-  return { deltas, anomalies: [...anomalies.values()] };
+  return { deltas, allocations, anomalies: [...anomalies.values()] };
 }

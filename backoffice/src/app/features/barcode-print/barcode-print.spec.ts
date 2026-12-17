@@ -7,6 +7,7 @@ import { I18nService } from '../../core/i18n/i18n.service';
 import { ReferenceStore } from '../../core/reference/reference-store';
 import { ProductApi } from '../products/product-api';
 import { BarcodePrint } from './barcode-print';
+import { LotLabelApi } from './lot-label-api';
 import { PrintKind } from './barcode-print.model';
 
 const GROUP = '665f1c2e9b1d4a0012ab34a1';
@@ -32,16 +33,19 @@ interface Setup {
   inputs?: Record<string, string>;
   read?: ReturnType<typeof vi.fn>;
   lists?: ReturnType<typeof vi.fn>;
+  lots?: ReturnType<typeof vi.fn>;
 }
 
 async function render(setup: Setup) {
   const read = setup.read ?? vi.fn().mockResolvedValue(WITH_PRICES);
   const page = setup.lists ?? vi.fn().mockResolvedValue({ data: [{ id: 'l1', name: 'Listino base' }] });
   const back = vi.fn();
+  const lots = setup.lots ?? vi.fn().mockResolvedValue({ data: [] });
   TestBed.configureTestingModule({
     providers: [
       provideRouter([]),
       { provide: ProductApi, useValue: { read } },
+      { provide: LotLabelApi, useValue: { read: lots } },
       { provide: ReferenceStore, useValue: { page } },
       { provide: Location, useValue: { back } },
     ],
@@ -72,7 +76,7 @@ async function render(setup: Setup) {
     await view();
   };
   const labels = () => [...root.querySelectorAll<HTMLElement>('fc-barcode-label')];
-  return { fixture, root, view, button, type, labels, read, page, back, print };
+  return { fixture, root, view, button, type, labels, read, page, back, print, lots };
 }
 
 afterEach(() => {
@@ -239,5 +243,189 @@ describe('BarcodePrint: the price tag', () => {
     const { root, labels } = await render({ ...label(), read });
     expect(root.querySelector('[role=status]')!.textContent).toBe('COMMON.LOADING');
     expect(labels()).toHaveLength(0);
+  });
+});
+
+const LOT = '665f1c2e9b1d4a0012ab3801';
+const MILK = {
+  etag: 'v1',
+  item: {
+    id: PRODUCT,
+    code: 'LT-1',
+    name: { it: 'Latte <b>fresco</b>' },
+    barcodes: [
+      { value: 'PLU-9', saleQuantity: 1 },
+      { value: '4006381333931', saleQuantity: 1 },
+      { value: 'LT7K3M9Q0ZXA', saleQuantity: 1, lotId: LOT },
+    ],
+    prices: [],
+  },
+};
+const LOTS = {
+  data: [
+    { id: 'other', code: 'X', expiry: null, barcode: null },
+    { id: LOT, code: 'L-2026-001', expiry: '2026-12-31', barcode: 'LT7K3M9Q0ZXA' },
+  ],
+};
+
+describe('BarcodePrint: the internal label of a lot', () => {
+  const lotLabel = (extra: Partial<Setup> = {}): Setup => ({
+    kind: 'lot-code',
+    inputs: { groupId: GROUP, productId: PRODUCT, lotId: LOT },
+    read: vi.fn().mockResolvedValue(MILK),
+    lots: vi.fn().mockResolvedValue(LOTS),
+    ...extra,
+  });
+
+  it('reads the product and its lots and prints the barcode of the lot on 62 x 30 mm', async () => {
+    const { root, labels, read, lots, button, print } = await render(lotLabel());
+    expect(read).toHaveBeenCalledWith(GROUP, PRODUCT);
+    expect(lots).toHaveBeenCalledWith(GROUP, PRODUCT);
+    expect(root.querySelector('h1')!.textContent).toBe('BARCODE_PRINT.TITLE.LOT_CODE');
+    expect(root.querySelector('fc-quick-help')).not.toBeNull();
+    expect(labels()).toHaveLength(1);
+    expect(labels()[0].classList.contains('lot-code')).toBe(true);
+    expect(labels()[0].querySelector('figure')!.getAttribute('data-symbology')).toBe('code128');
+    expect(labels()[0].querySelector('figcaption')!.textContent).toBe('LT7K3M9Q0ZXA');
+    expect(labels()[0].querySelector('.lot-name')!.textContent).toBe('Latte <b>fresco</b>');
+    expect(labels()[0].querySelector('.lot-name b')).toBeNull();
+    expect(labels()[0].querySelector('.detail')!.textContent).toContain(
+      'BARCODE_PRINT.LOT_DETAIL_EXPIRY {"lot":"L-2026-001","expiry":"31 dic 2026"}',
+    );
+    expect(root.textContent).toContain('"width":62,"height":30');
+    expect(root.querySelector('[role=alert]')).toBeNull();
+    button('BARCODE_PRINT.PRINT').click();
+    expect(print).toHaveBeenCalledTimes(1);
+  });
+
+  it('prints a lot without expiry with only its code', async () => {
+    const { labels } = await render(
+      lotLabel({
+        lots: vi.fn().mockResolvedValue({
+          data: [{ id: LOT, code: 'A1', expiry: null, barcode: 'LT7K3M9Q0ZXA' }],
+        }),
+      }),
+    );
+    expect(labels()[0].querySelector('.detail')!.textContent).toBe('BARCODE_PRINT.LOT_DETAIL {"lot":"A1"}');
+  });
+
+  it('repeats the label for each copy', async () => {
+    const { labels, type } = await render(lotLabel());
+    await type('3');
+    expect(labels()).toHaveLength(3);
+  });
+
+  it('says a lot barcode must be generated first, and does not print, when the lot has none', async () => {
+    const { root, labels, button } = await render(
+      lotLabel({
+        lots: vi.fn().mockResolvedValue({
+          data: [{ id: LOT, code: 'A1', expiry: null, barcode: null }],
+        }),
+      }),
+    );
+    expect(root.querySelector('[role=alert]')!.textContent).toContain('BARCODE_PRINT.LOT_ISSUE.NO_LOT_BARCODE');
+    expect(root.querySelector('[role=alert] a')).toBeNull();
+    expect(labels()).toHaveLength(0);
+    expect(button('BARCODE_PRINT.PRINT').disabled).toBe(true);
+  });
+
+  it('says the lot is not in the product when the id does not match', async () => {
+    const { root, labels } = await render(lotLabel({ lots: vi.fn().mockResolvedValue({ data: [] }) }));
+    expect(root.querySelector('[role=alert]')!.textContent).toContain('BARCODE_PRINT.LOT_ISSUE.LOT_MISSING');
+    expect(labels()).toHaveLength(0);
+  });
+
+  it('shows a message with a retry when the lots cannot be read, and again prints after it', async () => {
+    const lots = vi
+      .fn()
+      .mockRejectedValueOnce(new ApiError({ status: 403, code: 'FEATURE_DISABLED', message: 'x', requestId: 'req-3' }))
+      .mockResolvedValue(LOTS);
+    const { root, labels, view } = await render(lotLabel({ lots }));
+    const error = root.querySelector('fc-error-state')!;
+    expect(error.textContent).toContain('req-3');
+    expect(labels()).toHaveLength(0);
+    (error.querySelector('button') as HTMLButtonElement).click();
+    await view();
+    await view();
+    expect(root.querySelector('fc-error-state')).toBeNull();
+    expect(labels()).toHaveLength(1);
+  });
+
+  it('shows the loading state while the lots are read', async () => {
+    const { root, labels, button } = await render(
+      lotLabel({ lots: vi.fn().mockReturnValue(new Promise(() => undefined)) }),
+    );
+    expect(root.querySelector('[role=status]')!.textContent).toBe('COMMON.LOADING');
+    expect(labels()).toHaveLength(0);
+    expect(button('BARCODE_PRINT.PRINT').disabled).toBe(true);
+  });
+
+  it('does not draw a lot barcode that cannot be encoded', async () => {
+    const { button } = await render(
+      lotLabel({
+        lots: vi.fn().mockResolvedValue({
+          data: [{ id: LOT, code: 'A1', expiry: null, barcode: 'lòt' }],
+        }),
+      }),
+    );
+    expect(button('BARCODE_PRINT.PRINT').disabled).toBe(true);
+  });
+});
+
+describe('BarcodePrint: the GS1-128 label of a lot', () => {
+  const gs1 = (extra: Partial<Setup> = {}): Setup => ({
+    kind: 'lot-gs1',
+    inputs: { groupId: GROUP, productId: PRODUCT, lotId: LOT },
+    read: vi.fn().mockResolvedValue(MILK),
+    lots: vi.fn().mockResolvedValue(LOTS),
+    ...extra,
+  });
+  const only = (code: string, expiry: string | null = '2026-12-31') =>
+    vi.fn().mockResolvedValue({ data: [{ id: LOT, code, expiry, barcode: null }] });
+
+  it('prints (01)(17)(10) of the first GTIN, skipping the lot barcode rows, on 100 x 30 mm', async () => {
+    const { root, labels, button } = await render(gs1());
+    expect(root.querySelector('h1')!.textContent).toBe('BARCODE_PRINT.TITLE.LOT_GS1');
+    expect(labels()).toHaveLength(1);
+    expect(labels()[0].classList.contains('lot-gs1')).toBe(true);
+    expect(labels()[0].classList.contains('narrow')).toBe(false);
+    expect(labels()[0].querySelector('figure')!.getAttribute('data-symbology')).toBe('gs1128');
+    expect(labels()[0].querySelector('figcaption')!.textContent).toBe(
+      '(01)04006381333931(17)261231(10)L-2026-001',
+    );
+    expect(root.textContent).toContain('"width":100,"height":30');
+    expect(button('BARCODE_PRINT.PRINT').disabled).toBe(false);
+  });
+
+  it('uses the 62 mm paper for a short symbol', async () => {
+    const { labels, root } = await render(gs1({ lots: only('A', null) }));
+    expect(labels()[0].classList.contains('narrow')).toBe(true);
+    expect(labels()[0].style.width).toBe('62mm');
+    expect(root.textContent).toContain('"width":62,"height":30');
+  });
+
+  it.each([
+    ['PLU-1 only', 'noGtin', 'NO_GTIN', 'L1'],
+    ['a lot code with a space', 'lotCharset', 'LOT_CHARSET', 'L 1'],
+    ['a lot code of 21 characters', 'lotLength', 'LOT_LENGTH', 'A'.repeat(21)],
+    ['a lot code that is too wide', 'tooWide', 'TOO_WIDE', 'a1'.repeat(10)],
+  ])('explains %s and offers the internal label', async (_, __, key, code) => {
+    const product =
+      key === 'NO_GTIN'
+        ? { ...MILK, item: { ...MILK.item, barcodes: [{ value: 'PLU-1', saleQuantity: 1 }] } }
+        : MILK;
+    const { root, labels, button } = await render(gs1({ read: vi.fn().mockResolvedValue(product), lots: only(code) }));
+    const problem = root.querySelector('[role=alert]')!;
+    expect(problem.textContent).toContain(`BARCODE_PRINT.LOT_ISSUE.${key}`);
+    expect(problem.querySelector('a')!.getAttribute('href')).toBe(
+      `/groups/${GROUP}/print/lot-code/${PRODUCT}/${LOT}`,
+    );
+    expect(labels()).toHaveLength(0);
+    expect(button('BARCODE_PRINT.PRINT').disabled).toBe(true);
+  });
+
+  it('explains an expiry that is not a date', async () => {
+    const { root } = await render(gs1({ lots: only('L1', '2026-02-30') }));
+    expect(root.querySelector('[role=alert]')!.textContent).toContain('BARCODE_PRINT.LOT_ISSUE.EXPIRY');
   });
 });

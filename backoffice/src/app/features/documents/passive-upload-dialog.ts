@@ -4,6 +4,7 @@ import { RouterLink } from '@angular/router';
 import { ApiData } from '../../core/api/api.types';
 import { I18nService } from '../../core/i18n/i18n.service';
 import { TPipe } from '../../core/i18n/t-pipe';
+import { GroupFeatures } from '../../core/groups/group-features';
 import { ReferenceApi } from '../../core/reference/reference-api';
 import { ReferenceStore } from '../../core/reference/reference-store';
 import { SessionService } from '../../core/session/session.service';
@@ -19,6 +20,10 @@ import { loadAll } from '../places/lookup-loader';
 import { DocumentsApi } from './documents-api';
 import { DASH, formatAmount, formatDay } from './documents-format';
 import { documentsRoute, kindOfType } from './documents.types';
+import { issueText } from './editor/editor-errors';
+import { LineStock } from './line-stock';
+import { entryIssues, passiveStockLines, StockEntries, StockLineBody, stockLinesBody } from './line-stock.model';
+import { trackedProductsRead } from './line-stock.read';
 import { PassiveFailure, passiveFailure } from './passive-errors';
 import { MatchChoices, MatchLine, PassiveMatches } from './passive-matches';
 import { fileProblemKey, matchesOf, PassiveChoices, PassiveCreateData, PassivePreview } from './passive.types';
@@ -37,7 +42,7 @@ const UNLOADING_TYPE = 'TD04';
  */
 @Component({
   selector: 'fc-passive-upload-dialog',
-  imports: [Button, Checkbox, Dialog, FormError, PassiveMatches, RouterLink, Select, StatusBadge, TPipe],
+  imports: [Button, Checkbox, Dialog, FormError, LineStock, PassiveMatches, RouterLink, Select, StatusBadge, TPipe],
   templateUrl: './passive-upload-dialog.html',
   styleUrl: './passive-upload-dialog.css',
 })
@@ -46,6 +51,7 @@ export class PassiveUploadDialog {
   private readonly reference = inject(ReferenceApi);
   private readonly store = inject(ReferenceStore);
   private readonly session = inject(SessionService);
+  private readonly features = inject(GroupFeatures);
   private readonly key = new IdempotencyKey();
   protected readonly i18n = inject(I18nService);
 
@@ -75,6 +81,11 @@ export class PassiveUploadDialog {
       ),
   });
   protected readonly loadStock = linkedSignal<PassivePreview | null, boolean>({ source: this.preview, computation: () => false });
+  /** The lot or the serial numbers typed for the lines of tracked products; a change of the matches starts them again. */
+  protected readonly entries = linkedSignal<MatchChoices, StockEntries>({ source: this.choices, computation: () => ({}) });
+  /** What the form refused in them: the checks before sending and the answer of the server (by position in the lines sent). */
+  private readonly entryProblems = signal<Readonly<Record<number, string>>>({});
+  private sent: readonly StockLineBody[] = [];
   protected readonly storageId = linkedSignal<string, string>({ source: this.placeId, computation: () => '' });
   protected readonly ruleId = linkedSignal<PassivePreview | null, string>({ source: this.preview, computation: () => '' });
 
@@ -90,6 +101,21 @@ export class PassiveUploadDialog {
     this.loadStock() && this.session.can('groups:read') ? `/v1/groups/${encodeURIComponent(this.groupId())}/warehouse-rules` : undefined,
   );
 
+  private readonly tracking = trackedProductsRead(() => {
+    const ids = [...new Set(Object.values(this.choices()).map((choice) => choice.productId))].sort();
+    return this.open() && this.loadStock() && ids.length > 0 && this.features.enabledFor(this.groupId(), 'stockTracking') && this.session.can('products:read') ? { groupId: this.groupId(), ids: ids.join(',') } : undefined;
+  });
+  protected readonly trackingFailed = computed(() => this.tracking.error() !== undefined);
+  protected readonly stockLines = computed(() =>
+    passiveStockLines(this.preview()?.lines ?? [], this.choices(), this.tracking.hasValue() ? this.tracking.value() : undefined, this.unloads()),
+  );
+  protected readonly stockErrors = computed<Readonly<Record<number, string>>>(() => {
+    const server = Object.entries(this.failure()?.stock ?? {}).flatMap(([position, message]) => {
+      const index = this.sent[Number(position)]?.index;
+      return index === undefined ? [] : [[index, message] as const];
+    });
+    return { ...Object.fromEntries(server), ...this.entryProblems() };
+  });
   protected readonly currency = computed(() => this.preview()?.invoice.currency ?? 'EUR');
   protected readonly lines = computed<MatchLine[]>(() =>
     (this.preview()?.lines ?? []).map((line) => ({ index: line.index, description: line.description, quantity: line.quantity, unit: line.unit, netTotal: line.netTotal, ambiguous: line.ambiguous })),
@@ -199,6 +225,15 @@ export class PassiveUploadDialog {
     if (file === null || preview === null || !this.canRegister()) {
       return;
     }
+    this.entryProblems.set({});
+    const lines = this.loadStock() ? this.stockLines() : [];
+    const issues = entryIssues(lines, this.entries());
+    if (Object.keys(issues).length > 0) {
+      this.entryProblems.set(Object.fromEntries(Object.entries(issues).map(([line, issue]) => [line, issueText(this.i18n, issue)])));
+      this.failure.set({ message: this.i18n.t('DOCUMENTS.LOTS.FIX_LINES'), fields: {}, lines: {}, stock: {}, uncertain: false });
+      return;
+    }
+    this.sent = stockLinesBody(lines, this.entries());
     const data = this.dataToSend();
     this.submitting.set(true);
     this.failure.set(null);
@@ -216,7 +251,7 @@ export class PassiveUploadDialog {
 
   private dataToSend(): PassiveCreateData {
     const stock: PassiveChoices = this.loadStock()
-      ? { loadStock: true, storageId: this.storageId(), ...(this.ruleId() === '' ? {} : { warehouseRuleId: this.ruleId() }) }
+      ? { loadStock: true, storageId: this.storageId(), ...(this.ruleId() === '' ? {} : { warehouseRuleId: this.ruleId() }), ...(this.sent.length === 0 ? {} : { lines: this.sent }) }
       : {};
     const decided = new Map<number, string | null>(Object.entries(this.choices()).map(([line, choice]) => [Number(line), choice.productId]));
     return { placeId: this.placeId(), matches: matchesOf(decided), ...stock };
@@ -229,6 +264,8 @@ export class PassiveUploadDialog {
     this.submitting.set(false);
     this.fileProblem.set(null);
     this.failure.set(null);
+    this.entryProblems.set({});
+    this.sent = [];
     this.key.reset();
   }
 }

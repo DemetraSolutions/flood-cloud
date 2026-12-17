@@ -71,6 +71,10 @@ export interface MovementLine {
   readonly value: number | null;
   /** The amount of the line in the currency of the group (two decimals, never negative), `null` when the line has no price. */
   readonly amount: number | null;
+  /** The lot the line moved, as it was when the line was written (only for a tracked product that moved a lot). */
+  readonly lot?: { readonly id: string | null; readonly code: string | null; readonly expiry: string | null };
+  /** The serial numbers the line moved (only for a product tracked by serial number). */
+  readonly serials?: readonly string[];
 }
 
 /** The detail of a movement (`GET …/warehouse/movements/{id}`), with the other movements of its operation. */

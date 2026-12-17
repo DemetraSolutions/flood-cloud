@@ -19,7 +19,7 @@ export interface StoreTableStatesRepository {
   deleteLegacy(caller: ScopeHolder, access: GroupAccess, placeId: ObjectId, tableId: string): Promise<number>;
   /** How many bills a point of sale has, counted up to `limit`. */
   count(caller: ScopeHolder, access: GroupAccess, placeId: ObjectId, limit: number): Promise<number>;
-  /** Writes the bill of a point of sale with a key, replacing the one there is (the `_id` is kept) or creating it; a bill with the key but of another point of sale is never replaced (the unique index refuses the creation). @throws {Error} When the document has a field this backend does not own. */
+  /** Writes the bill of a point of sale with a key, replacing the one there is (the `_id` is kept) or creating it, and moves `floodCloud.rev` one up in the same atomic write (a new bill starts at 1); a bill with the key but of another point of sale is never replaced (the unique index refuses the creation). @throws {Error} When the document has a field this backend does not own. */
   replace(caller: ScopeHolder, access: GroupAccess, placeId: ObjectId, key: string, document: Document): Promise<void>;
   /** A page of the bills of a point of sale in the order of their `_id`, after `after`, read with the projection of the recovery: at most `limit` documents. */
   list(caller: ScopeHolder, access: GroupAccess, placeId: ObjectId, after: ObjectId | null, limit: number): Promise<Document[]>;
@@ -53,7 +53,11 @@ export function createStoreTableStatesRepository(databases: Databases): StoreTab
       if (stray.length > 0) {
         throw new Error(`The state of the tables does not own the field ${stray[0]!}`);
       }
-      await rooms(caller, access).replaceOne({ placeId: either(placeId), 'floodCloud.key': indexedText(key) }, document, { upsert: true });
+      // One pipeline update, so the revision moves in the same atomic write that replaces the bill: the `_id` it already has, the new fields and `floodCloud` with `rev` one more than the stored one (1 for a bill that is created or has none). Every value is a `$literal`, so nothing of the bill is read as an expression; a value that is `undefined` is left out (the driver would write it as `null`, and the replacement it stands for has no such field).
+      const { floodCloud, ...rest } = document;
+      const literals = (record: Document): Document => Object.fromEntries(Object.entries(record).filter(([, value]) => value !== undefined).map(([name, value]) => [name, { $literal: value }]));
+      const rev = { $cond: [{ $isNumber: '$floodCloud.rev' }, { $add: ['$floodCloud.rev', 1] }, 1] };
+      await rooms(caller, access).updateOne({ placeId: either(placeId), 'floodCloud.key': indexedText(key) }, [{ $replaceWith: { _id: '$_id', ...literals(rest), floodCloud: { ...literals(floodCloud as Document), rev } } }], { upsert: true });
     },
 
     list: (caller, access, placeId, after, limit) =>

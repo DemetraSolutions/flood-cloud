@@ -1,4 +1,13 @@
-import { code128Elements, code128Values, code128Width, START, STOP, SWITCH } from './code128';
+import {
+  code128Elements,
+  code128Tokens,
+  code128Values,
+  code128Width,
+  FNC1,
+  START,
+  STOP,
+  SWITCH,
+} from './code128';
 
 /** The checksum of a list of values by the definition: start + sum(position * value), mod 103. */
 function checksum(start: number, data: readonly number[]): number {
@@ -107,5 +116,25 @@ describe('code128Elements', () => {
 describe('code128Width', () => {
   it('sums the elements: 11 modules for each character and 13 for the stop', () => {
     expect(code128Width([104, 40, 73, 84, 106])).toBe(11 * 4 + 13);
+  });
+});
+
+describe('code128Tokens', () => {
+  it('puts FNC1 (102) in set C after the start character', () => {
+    expect(code128Tokens([FNC1, 0x30, 0x31])).toEqual(symbol(105, [102, 1]));
+  });
+
+  it('keeps FNC1 in set B and in set A without a switch', () => {
+    expect(code128Tokens([FNC1, 0x41, 0x42])).toEqual(symbol(104, [102, 33, 34]));
+    expect(code128Tokens([0x41, FNC1, 0x01])).toEqual(symbol(103, [33, 102, 65]));
+  });
+
+  it('does not make a digit pair across FNC1', () => {
+    expect(code128Tokens([0x31, FNC1, 0x32])).toEqual(symbol(104, [17, 102, 18]));
+  });
+
+  it('refuses an empty list and a code beyond ASCII', () => {
+    expect(code128Tokens([])).toBeNull();
+    expect(code128Tokens([FNC1, 0x263a])).toBeNull();
   });
 });

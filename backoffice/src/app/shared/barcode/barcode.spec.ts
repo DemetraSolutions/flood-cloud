@@ -2,11 +2,14 @@ import { Component, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { I18nService } from '../../core/i18n/i18n.service';
 import { Barcode } from './barcode';
+import { Gs1Element } from './gs1';
 
 @Component({
   imports: [Barcode],
   template: `<fc-barcode
     [value]="value()"
+    [elements]="elements()"
+    [textSize]="textSize()"
     [height]="height()"
     [moduleWidth]="moduleWidth()"
     [showText]="showText()"
@@ -14,6 +17,8 @@ import { Barcode } from './barcode';
 })
 class Host {
   readonly value = signal('4006381333931');
+  readonly elements = signal<readonly Gs1Element[] | null>(null);
+  readonly textSize = signal<number | null>(null);
   readonly height = signal(12);
   readonly moduleWidth = signal(0.33);
   readonly showText = signal(true);
@@ -104,5 +109,32 @@ describe('Barcode', () => {
     expect(root.querySelector('[role=alert]')!.textContent).toBe(
       'BARCODE.ERROR.UNSUPPORTED {"character":"è"}',
     );
+  });
+
+  it('draws the GS1-128 symbol of the elements and names it by its readable line', async () => {
+    const { fixture, root, view } = render();
+    fixture.componentInstance.elements.set([{ ai: '01', value: '09501101530003' }]);
+    await view();
+    const figure = root.querySelector('figure')!;
+    expect(figure.getAttribute('data-symbology')).toBe('gs1128');
+    expect(figure.getAttribute('aria-label')).toBe('BARCODE.LABEL {"value":"(01)09501101530003"}');
+    expect(root.querySelector('figcaption')!.textContent).toBe('(01)09501101530003');
+  });
+
+  it('shows a message for GS1 elements that cannot be encoded', async () => {
+    const { fixture, root, view } = render();
+    fixture.componentInstance.elements.set([{ ai: '01', value: '1' }]);
+    await view();
+    expect(root.querySelector('svg')).toBeNull();
+    expect(root.querySelector('[role=alert]')!.textContent).toBe('BARCODE.ERROR.GS1');
+  });
+
+  it('sets the size of the readable text when asked', async () => {
+    const { fixture, root, view } = render();
+    await view();
+    expect(root.querySelector<HTMLElement>('figcaption')!.style.fontSize).toBe('');
+    fixture.componentInstance.textSize.set(2.4);
+    await view();
+    expect(root.querySelector<HTMLElement>('figcaption')!.style.fontSize).toBe('2.4mm');
   });
 });

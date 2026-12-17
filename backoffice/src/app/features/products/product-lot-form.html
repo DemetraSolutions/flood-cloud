@@ -1,0 +1,71 @@
+<fc-dialog
+  [heading]="(lot() === null ? 'PRODUCT_LOTS.FORM.TITLE_NEW' : 'PRODUCT_LOTS.FORM.TITLE_EDIT') | t"
+  [wide]="true"
+  [locked]="busy()"
+  [open]="open()"
+  (openChange)="open.set($event)"
+  (closed)="closed.emit()"
+>
+  <form id="product-lot-form" novalidate (submit)="save($event)">
+    @if (failure(); as message) {
+      <fc-form-error [message]="message" />
+      @if (staleVersion()) {
+        <button fc-button variant="secondary" type="button" (click)="reread()">
+          {{ 'PRODUCT_LOTS.RELOAD' | t }}
+        </button>
+      }
+    }
+    <div class="grid">
+      <fc-text-field
+        autocomplete="off"
+        [label]="'PRODUCT_LOTS.FIELD.CODE' | t"
+        [hint]="'PRODUCT_LOTS.FIELD.CODE_HINT' | t"
+        [required]="true"
+        [value]="form().code"
+        [error]="errors().code"
+        (valueChange)="change({ code: $event })"
+      />
+      <fc-text-field
+        type="date"
+        [label]="'PRODUCT_LOTS.FIELD.EXPIRY' | t"
+        [hint]="(withExpiry() ? 'PRODUCT_LOTS.FIELD.EXPIRY_REQUIRED' : 'PRODUCT_LOTS.FIELD.EXPIRY_HINT') | t"
+        [required]="withExpiry()"
+        [value]="form().expiry"
+        [error]="errors().expiry"
+        (valueChange)="change({ expiry: $event })"
+      />
+    </div>
+    <fc-search-combobox
+      [label]="'PRODUCT_LOTS.FIELD.SUPPLIER' | t"
+      [value]="form().supplierId"
+      [valueLabel]="supplierName()"
+      [search]="search"
+      [minChars]="0"
+      [placeholder]="'PRODUCT_LOTS.FIELD.SUPPLIER_NONE' | t"
+      [clearLabel]="'PRODUCT_LOTS.FIELD.SUPPLIER_CLEAR' | t"
+      [error]="errors().supplierId"
+      (choice)="chooseSupplier($event)"
+    />
+    <fc-text-field
+      autocomplete="off"
+      [label]="'PRODUCT_LOTS.FIELD.BARCODE' | t"
+      [hint]="'PRODUCT_LOTS.FIELD.BARCODE_HINT' | t"
+      [disabled]="form().generate"
+      [value]="form().barcode"
+      [error]="errors().barcode"
+      (valueChange)="change({ barcode: $event })"
+    />
+    <fc-checkbox
+      [label]="(lot()?.barcode ? 'PRODUCT_LOTS.FIELD.GENERATE_NEW' : 'PRODUCT_LOTS.FIELD.GENERATE') | t"
+      [hint]="'PRODUCT_LOTS.FIELD.GENERATE_HINT' | t"
+      [checked]="form().generate"
+      (checkedChange)="change({ generate: $event })"
+    />
+  </form>
+  <button fcDialogActions fc-button variant="secondary" [disabled]="busy()" (click)="open.set(false)">
+    {{ 'COMMON.CANCEL' | t }}
+  </button>
+  <button fcDialogActions fc-button type="submit" form="product-lot-form" [loading]="busy()">
+    {{ 'COMMON.SAVE' | t }}
+  </button>
+</fc-dialog>

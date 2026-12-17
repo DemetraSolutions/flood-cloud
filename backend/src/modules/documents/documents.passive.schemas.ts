@@ -2,6 +2,7 @@ import { array, boolean, integer, nullable, object, objectId, optional, refine, 
 import type { Infer, Schema } from '../../shared/validation/schema.ts';
 import { MAX_DOCUMENT_LINES } from './documents.limits.ts';
 
+import { trackedLinesBody } from './documents.tracking.ts';
 /**
  * The bodies of the passive invoices (`doc/Tasks.md` step DOC6). The file itself is not JSON: the creation is a `multipart/form-data` with the file in the field `file` and these data, as JSON, in the field `data`; the edit is plain JSON.
  *
@@ -43,6 +44,8 @@ const choices = {
   loadStock: optional(boolean()),
   storageId: optional(objectId()),
   warehouseRuleId: optional(identifier()),
+  // The lots and serial numbers of the goods of the matched lines that are tracked (step LT3), by position of the line in the file.
+  lines: optional(trackedLinesBody()),
 };
 
 /** The data of the creation (the field `data` of the form). */

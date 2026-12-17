@@ -9,18 +9,20 @@ import { EDITOR_RULES } from './editor-rules';
 import { PreviewCredit } from './editor.types';
 
 const LINE = fakeDocument().lines[0];
-const lines = [
+const LINES = [
   { ...LINE, index: 0, name: 'Caffe', quantity: 4 },
   { ...LINE, index: 1, name: null, code: 'ZUC', quantity: 2 },
   { ...LINE, index: 2, name: null, code: null, quantity: 1 },
 ];
-const rows: CreditRow[] = [
-  { index: 0, selected: false, qt: '4' },
-  { index: 1, selected: true, qt: '2' },
-  { index: 9, selected: false, qt: '1' },
+const ALL_ROWS: CreditRow[] = [
+  { index: 0, selected: false, qt: '4', serials: [] },
+  { index: 1, selected: true, qt: '2', serials: [] },
+  { index: 9, selected: false, qt: '1', serials: [] },
 ];
 
-function render(options: { mode?: 'total' | 'partial'; credit?: PreviewCredit | null; truncated?: boolean } = {}) {
+function render(options: { mode?: 'total' | 'partial'; credit?: PreviewCredit | null; truncated?: boolean; lines?: typeof LINES; rows?: CreditRow[] } = {}) {
+  const rows = options.rows ?? ALL_ROWS;
+  const lines = options.lines ?? LINES;
   TestBed.configureTestingModule({});
   echoTranslations();
   const model = signal<EditorModel>({ ...emptyModel(EDITOR_RULES['credit-note']!, '2026-12-04', 0), creditMode: options.mode ?? 'partial', credit: rows });
@@ -99,5 +101,36 @@ describe('EditorCredit', () => {
     fields.creditMode().value.set('partial');
     fixture.detectChanges();
     expect(root.querySelectorAll('input[type="checkbox"]')).toHaveLength(3);
+  });
+
+  it('asks for the serial numbers taken back only for a chosen line that has some', () => {
+    const withSerials = [{ ...LINES[0], serials: ['S1', 'S2', 'S3', 'S4', 'S5', 'S6', 'S7', 'S8', 'S9'] }, { ...LINES[1], serials: ['T1'] }, LINES[2]];
+    const chosen: CreditRow[] = [
+      { index: 0, selected: true, qt: '2', serials: [] },
+      { index: 1, selected: false, qt: '1', serials: [] },
+      { index: 2, selected: true, qt: '1', serials: [] },
+    ];
+    const { root, fields, fixture } = render({ lines: withSerials, rows: chosen });
+    const left = [...root.querySelectorAll('.muted')].map((note) => note.textContent?.trim()).filter((text) => text?.startsWith('DOCUMENTS.LOTS.CREDIT_SERIALS_LEFT'));
+    expect(left).toEqual(['DOCUMENTS.LOTS.CREDIT_SERIALS_LEFT {"serials":"DOCUMENTS.LOTS.CELL_SERIALS_MORE {\\"serials\\":\\"S1, S2, S3, S4, S5, S6, S7, S8\\",\\"more\\":1}"}']);
+    expect(root.querySelectorAll('fc-serial-list')).toHaveLength(1);
+    expect(root.querySelector('textarea')).toBeNull();
+    const entry = root.querySelector<HTMLInputElement>('fc-serial-list input')!;
+    entry.value = 'S1';
+    entry.dispatchEvent(new Event('input'));
+    entry.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+    fixture.detectChanges();
+    expect(fields.credit[0].serials().value()).toEqual(['S1']);
+    expect(fields.credit[0].serials().touched()).toBe(true);
+  });
+
+  it('asks for no serial numbers of a row that is not a line of the invoice', () => {
+    const { root } = render({ rows: [{ index: 9, selected: true, qt: '1', serials: [] }] });
+    expect(root.querySelector('fc-serial-list')).toBeNull();
+  });
+
+  it('shows a few serial numbers of a line in full', () => {
+    const { root } = render({ lines: [{ ...LINES[0], serials: ['S1', 'S2'] }], rows: [{ index: 0, selected: true, qt: '2', serials: [] }] });
+    expect([...root.querySelectorAll('.muted')].map((note) => note.textContent).join(' ')).toContain('"serials":"S1, S2"');
   });
 });

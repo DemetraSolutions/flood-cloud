@@ -1,4 +1,5 @@
 import { DocumentIssue } from './documents.types';
+import { StockLineBody } from './line-stock.model';
 
 /** The product proposed for a line of a passive invoice. */
 export interface PassiveProposal {
@@ -84,6 +85,8 @@ export interface PassiveChoices {
   readonly loadStock?: boolean;
   readonly storageId?: string;
   readonly warehouseRuleId?: string;
+  /** The lot or the serial numbers of the lines of tracked products the stock load needs (`index` is the position of the line in the file). */
+  readonly lines?: readonly StockLineBody[];
 }
 
 /** The data of the registration of a passive invoice (the `data` field of the form). */

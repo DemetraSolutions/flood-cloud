@@ -47,6 +47,10 @@ form {
   gap: var(--space-3);
 }
 
+.line-serials {
+  grid-column: 1 / -1;
+}
+
 .line-name {
   display: flex;
   flex-direction: column;

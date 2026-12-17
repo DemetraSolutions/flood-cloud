@@ -6,6 +6,7 @@ import { DataTable } from '../../shared/ui/data-table/data-table';
 import { TableColumn } from '../../shared/ui/data-table/data-table.types';
 import { StatusBadge } from '../../shared/ui/status-badge/status-badge';
 import { DASH, formatAmount, formatDay, formatQuantity, textOrDash } from './documents-format';
+import { trackingText } from './lot-serials';
 import { documentsRoute, DocumentDetail, DocumentLine, DocumentLink, kindOfType, sendStatusKey, sendStatusTone, vatSummary, VatRow } from './documents.types';
 
 /** A link to another document: the text and where it goes. */
@@ -48,9 +49,13 @@ export class DocumentBody {
 
   protected readonly lineColumns = computed<TableColumn<DocumentLine>[]>(() => {
     const col = (key: string): string => this.i18n.t(`DOCUMENTS.LINE.${key}`);
+    const tracked: TableColumn<DocumentLine>[] = this.detail().lines.some((line) => line.lot !== null || line.serials.length > 0)
+      ? [{ key: 'tracking', header: this.i18n.t('DOCUMENTS.LOTS.COLUMN'), cell: (line) => textOrDash(trackingText(this.i18n, line)) }]
+      : [];
     return [
       { key: 'index', header: col('NUMBER'), narrow: true, cell: (line) => String(line.index + 1) },
       { key: 'name', header: col('DESCRIPTION'), cell: (line) => textOrDash(line.name ?? line.code) },
+      ...tracked,
       { key: 'quantity', header: col('QUANTITY'), align: 'end', cell: (line) => formatQuantity(this.i18n, line.quantity) },
       { key: 'netPrice', header: col('NET_PRICE'), align: 'end', hideNarrow: true, cell: (line) => this.money(line.netPrice) },
       { key: 'discount', header: col('DISCOUNT'), align: 'end', hideNarrow: true, cell: (line) => (line.discount === 0 ? DASH : `${formatQuantity(this.i18n, line.discount)}%`) },

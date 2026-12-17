@@ -28,6 +28,7 @@ import type { CategoryPlaces } from '../product-categories/categories.places.ts'
 import type { UsersRepository } from '../users/users.repository.ts';
 import { assertPlacesInPerimeter, isEditableProduct, productPlacesDocument, productPlacesOf, samePlaces } from './products.availability.ts';
 import type { ProductPlace } from './products.availability.ts';
+import { lotBarcodeRows, plainBarcodeRows, withLotBarcodes } from './products.barcodes.ts';
 import { mediaWrites } from './products.document.ts';
 import type { MediaWriteKey } from './products.document.ts';
 import type { ProductLinks } from './products.links.ts';
@@ -49,6 +50,7 @@ import {
 import { instantOf, priceDocument, pricesOf, usableRate } from './products.pricing.ts';
 import type { PriceInput } from './products.pricing.ts';
 import type { ProductsRepository } from './products.repository.ts';
+import { trackingChangeRefusal, trackingOf } from './products.tracking.ts';
 import type { PatchProductBody } from './products.schemas.ts';
 
 /** Most refused ids reported in the details of one refused request. */
@@ -59,7 +61,7 @@ const MAX_BUNDLE_WALK = 1000;
 
 /** What the planner reads and checks with. */
 export interface PlanDeps {
-  readonly repository: Pick<ProductsRepository, 'invalid' | 'componentsOf'>;
+  readonly repository: Pick<ProductsRepository, 'invalid' | 'componentsOf' | 'lotBarcodeClashes'>;
   readonly links: ProductLinks;
   readonly places: Pick<CategoryPlaces, 'setupOf'>;
   readonly references: Pick<ReferencesRepository, 'missing'>;
@@ -381,6 +383,29 @@ export async function planProduct(deps: PlanDeps, input: PlanInput): Promise<Pla
     set['modularBundle.priceRule'] = body.modularPriceRule === null ? null : MODULAR_PRICE_RULES[body.modularPriceRule];
   }
 
+  // The tracking of the stock (D-42): it needs the functions `warehouse` and `stockTracking` and a product kept in stock; the changes that would orphan lots or serial numbers are refused with a `409`.
+  const effectiveTracking = body.tracking === undefined ? trackingOf(stored) : body.tracking;
+  if (body.tracking !== undefined && body.tracking !== trackingOf(stored)) {
+    if (body.tracking !== 'none' && !(features.warehouse && features.stockTracking)) {
+      issues.push({ field: 'tracking', issue: 'notAllowed' });
+    } else if (body.tracking !== 'none' && (body.availability?.warehouse ?? flagOf(valueAt(stored, 'availability.warehouse'))) !== true) {
+      issues.push({ field: 'tracking', issue: 'incorrect' });
+    } else {
+      const refusal = trackingChangeRefusal(stored, body.tracking);
+      if (refusal !== null) {
+        throw new AppError('CONFLICT', { details: [{ field: 'tracking', issue: refusal }] });
+      }
+      if (body.tracking === 'none') {
+        unset['tracking'] = '';
+      } else {
+        set['tracking'] = body.tracking;
+      }
+    }
+  }
+  if (effectiveTracking !== 'none' && body.availability?.warehouse === false) {
+    issues.push({ field: 'availability.warehouse', issue: 'incorrect' });
+  }
+
   // The texts by language.
   const textBody = (field: string): Record<string, string | null> | undefined => bodyValue(body, field) as Record<string, string | null> | undefined;
   if (TEXTS.some((entry) => textBody(entry.field) !== undefined)) {
@@ -442,7 +467,14 @@ export async function planProduct(deps: PlanDeps, input: PlanInput): Promise<Pla
 
   // The barcodes.
   if (body.barcodes !== undefined) {
-    const current = recordsOf(stored['barcode']);
+    // The barcodes of the lots (D-42) are not part of the list of the product: they are kept as they are, after the others, and no barcode of the list may be one of them.
+    const current = recordsOf(plainBarcodeRows(stored['barcode']));
+    const lotValues = new Set(lotBarcodeRows(stored['barcode']).flatMap((item) => (typeof item['value'] === 'string' ? [item['value']] : [])));
+    // A new plain barcode may not be the barcode of a lot of any product of the group either (one bounded query for all of them; the values the product already has are not asked again).
+    const known = new Set(current.flatMap((item) => (typeof item['value'] === 'string' ? [item['value']] : [])));
+    const fresh = body.barcodes.map((item) => item.value).filter((value) => !known.has(value) && !lotValues.has(value));
+    const taken = fresh.length === 0 ? new Set<string>() : await deps.repository.lotBarcodeClashes(principal, access, fresh);
+    body.barcodes.forEach((item, index) => (lotValues.has(item.value) || taken.has(item.value)) && issues.push({ field: ['barcodes', String(index), 'value'].join('.'), issue: 'lotBarcodeTaken' }));
     const byValue = new Map(current.flatMap((item) => (typeof item['value'] === 'string' ? [[item['value'], item] as const] : [])));
     const next = body.barcodes.map((item, index) => {
       if (item.loadQuantity !== undefined && !features.warehouse) {
@@ -452,7 +484,7 @@ export async function planProduct(deps: PlanDeps, input: PlanInput): Promise<Pla
       return { ...old, value: item.value, qtLoad: features.warehouse ? (item.loadQuantity ?? null) : (numberValue(old?.['qtLoad']) ?? null), qtSale: item.saleQuantity ?? null };
     });
     if (!isDeepStrictEqual(barcodesOf(next, { warehouse: true }), barcodesOf(stored['barcode'], { warehouse: true })) || !Array.isArray(stored['barcode'])) {
-      set['barcode'] = next;
+      set['barcode'] = withLotBarcodes(next, stored['barcode']);
     }
   }
 
@@ -743,5 +775,13 @@ export async function planProduct(deps: PlanDeps, input: PlanInput): Promise<Pla
   const touched = [...Object.keys(set), ...Object.keys(unset)];
   const intact = ancestorsOf(touched);
   const readValues = Object.fromEntries(touched.filter((path) => path !== 'placesAvailability').map((path) => [path, valueAt(stored, path)]));
+  // A change of the tracking is only valid for the lots, the serial numbers and the stock it was checked against (step LT2): a stock move that comes between the read and the write makes the update `412`.
+  if ('tracking' in set || 'tracking' in unset) {
+    readValues['serials'] = valueAt(stored, 'serials');
+    const lotKind = (tracking: string): boolean => tracking === 'lot' || tracking === 'lotExpiry';
+    if (lotKind(trackingOf(stored)) || lotKind(effectiveTracking)) {
+      readValues['quantity'] = valueAt(stored, 'quantity');
+    }
+  }
   return { set, unset, issues, intact, readValues, componentsAdded };
 }

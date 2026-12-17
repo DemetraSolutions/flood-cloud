@@ -1,0 +1,30 @@
+:host {
+  display: contents;
+}
+
+.note {
+  margin: 0 0 var(--space-3);
+  color: var(--color-text-muted);
+}
+
+.problem {
+  margin: var(--space-2) 0 0;
+  color: var(--color-danger);
+}
+
+.grid,
+.row {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(12rem, 1fr));
+  align-items: start;
+  gap: var(--space-3);
+  margin-bottom: var(--space-3);
+}
+
+.row button {
+  align-self: center;
+}
+
+.actions {
+  margin-bottom: var(--space-3);
+}

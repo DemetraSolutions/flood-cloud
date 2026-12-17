@@ -66,7 +66,7 @@ describe('GroupFeatures', () => {
     await flush(URL_A, { cash: true, junk: true }, { ETag: 'W/"1"' });
     expect(features.status()).toBe('ready');
     expect(features.enabled('cash')).toBe(true);
-    expect(Object.keys(features.flags()!)).toHaveLength(15);
+    expect(Object.keys(features.flags()!)).toHaveLength(16);
 
     TestBed.inject(GroupContext).choose({ id: B, name: 'B' });
     TestBed.tick();

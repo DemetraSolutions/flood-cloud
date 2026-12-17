@@ -2,7 +2,7 @@
 id: magazzino
 title: Magazzino
 order: 41
-entries: [warehouse-movements, warehouse-movements-new, warehouse-load-xml, warehouse-stock, warehouse-stock-at-date, warehouse-movements-print, warehouse-inventories, warehouse-inventories-new, warehouse-reorder, warehouse-tools]
+entries: [warehouse-movements, warehouse-movements-new, warehouse-load-xml, warehouse-stock, warehouse-stock-at-date, warehouse-movements-print, warehouse-inventories, warehouse-inventories-new, warehouse-reorder, warehouse-tools, warehouse-lots-stock, warehouse-lots-expiring, warehouse-serials, warehouse-traceability]
 ---
 
 Il menu **Magazzino** compare quando il gruppo ha il modulo **Magazzino** attivo e il tuo profilo può leggere il magazzino. Raccoglie i **movimenti** (carichi, scarichi e le altre operazioni sulla merce), le **giacenze**, l'**inventario a data**, gli **inventari**, la **stampa dei movimenti**, il **riordino** e, per chi gestisce il gruppo, uno **strumento** per azzerare un deposito. Ogni **deposito** appartiene a un punto vendita: per questo, in quasi tutte le pagine, scegli prima il **punto vendita** e poi il **deposito**. Vedi solo i punti vendita del tuo perimetro.
@@ -15,6 +15,8 @@ Ogni variazione della giacenza è un **movimento**. I movimenti nascono da tre f
 - I movimenti di vendite e documenti si correggono **solo dal documento d'origine** (la vendita o il documento): il movimento mostra un collegamento per aprirlo.
 - Trasferimento, rettifica e produzione scrivono **più movimenti in una sola operazione**: o vengono scritti tutti o nessuno, e si annullano **insieme**, mai a metà.
 - Le scritture del magazzino hanno un **limite di operazioni** in un certo tempo. Se lo superi compare un avviso con **quanto attendere** (per esempio «riprova tra 30 secondi»): quello che avevi scritto nel modulo **resta lì**, aspetti e premi di nuovo il pulsante, senza duplicare nulla.
+
+Se il gruppo ha attivato il **tracciamento di lotti e matricole**, il menu comprende anche quattro rapporti (**Giacenza per lotto**, **Lotti in scadenza**, **Matricole**, **Tracciabilità**) e i movimenti e gli inventari dei prodotti seguiti chiedono lotto o matricole: vedi [Lotti e matricole in magazzino](manual:magazzino-lotti-seriali).
 
 ## Leggere l'elenco e il dettaglio dei movimenti
 <!-- entries: warehouse-movements -->

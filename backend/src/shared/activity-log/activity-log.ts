@@ -230,14 +230,14 @@ export function buildActivityDocument(entry: ActivityEntry, at: Date, retentionD
   if (!(ACTOR_KINDS as readonly string[]).includes(actor.kind)) {
     invalid('unknown actor kind');
   }
-  if ((actor.id !== undefined && !(actor.id instanceof ObjectId)) || (actor.kind !== 'user' && actor.kind !== 'store' && actor.kind !== 'apiKey' && actor.id !== undefined)) {
-    invalid('actor id must be an ObjectId and only for user, store and apiKey actors');
+  if ((actor.id !== undefined && !(actor.id instanceof ObjectId)) || (actor.kind !== 'user' && actor.kind !== 'store' && actor.kind !== 'apiKey' && actor.kind !== 'integrator' && actor.id !== undefined)) {
+    invalid('actor id must be an ObjectId and only for user, store, apiKey and integrator actors');
   }
   if (actor.role !== undefined && !ACTOR_ROLES.includes(actor.role)) {
     invalid('unknown actor role');
   }
-  if ((actor.kind === 'user' || actor.kind === 'store' || actor.kind === 'apiKey') && actor.id === undefined) {
-    invalid('a user, store or apiKey actor needs an id');
+  if ((actor.kind === 'user' || actor.kind === 'store' || actor.kind === 'apiKey' || actor.kind === 'integrator') && actor.id === undefined) {
+    invalid('a user, store, apiKey or integrator actor needs an id');
   }
   if (entry.groupId !== undefined && !(entry.groupId instanceof ObjectId)) {
     invalid('groupId must be an ObjectId');

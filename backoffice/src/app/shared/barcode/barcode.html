@@ -19,7 +19,7 @@
       <path [attr.d]="shape.path" />
     </svg>
     @if (showText()) {
-      <figcaption>{{ drawn.text }}</figcaption>
+      <figcaption [style.font-size.mm]="textSize()">{{ drawn.text }}</figcaption>
     }
   </figure>
 } @else {

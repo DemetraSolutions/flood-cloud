@@ -5,6 +5,8 @@ import type { NumberReservation } from '../document-numbering/numbering.service.
 import type { StockAnomaly, StockLine } from '../stock/stock.resolve.ts';
 import { CREDIT_NOTE_TYPE } from './documents.credit.ts';
 import type { StockTarget } from '../stock/stock.service.ts';
+import { normalizeSerial } from '../stock/stock.tracking.ts';
+import type { CalcLine } from './documents.calc.ts';
 import { FLOOD_CLOUD_VERSION, MAX_KEPT, listOf, recordOf } from '../sales/sales.document.ts';
 import { withPaymentBlock } from '../sales/sales.invoice.xml.ts';
 import { legacyRecords, legacyTotals } from './documents.legacy.ts';
@@ -151,7 +153,7 @@ export function floodCloudOf(previous: unknown, operation: DocumentOperation, an
  * @param number The number as printed (with the sectional).
  */
 export function stockTargetOf(body: DocumentBody, prepared: PreparedDocument, number: string): StockTarget {
-  const moved: StockLine[] = prepared.calculated.lines.flatMap((line) => (line.product === null ? [] : [{ productId: line.product.id.toHexString(), quantity: line.quantity, unit: 'sale' as const }]));
+  const moved: StockLine[] = prepared.calculated.lines.flatMap((line) => (line.product === null ? [] : [stockLineOf(line, line.product.id.toHexString())]));
   const { storageId, ruleId } = prepared.warehouse!;
   return {
     companyId: body.companyId,
@@ -162,7 +164,26 @@ export function stockTargetOf(body: DocumentBody, prepared: PreparedDocument, nu
     ...(storageId === null ? {} : { storageId }),
     ...(ruleId === null ? {} : { ruleId }),
     reference: { type: body.type, date: body.date, number },
+    // The lots and the serial numbers a user named are checked as for a manual operation; the ones copied from an invoice (a credit note) are never refused.
+    ...(prepared.calculated.lines.some((line) => line.copied !== true) ? { strict: true as const } : {}),
   };
+}
+
+/**
+ * The line of the warehouse for a line of a document (step LT3): a lot a user named is an explicit lot (`lots`, refused when it has not enough stock or is unknown), a lot copied from an invoice is a soft one (`lotRef`, never refused), and the serial numbers go with the line.
+ * Without a lot the stock allocates by itself.
+ */
+function stockLineOf(line: CalcLine, productId: string): StockLine {
+  const base = { productId, quantity: line.quantity, unit: 'sale' as const, ...(line.serials === undefined ? {} : { serials: line.serials }) };
+  if (line.copied !== true) {
+    return line.lot === undefined ? base : { ...base, lots: [{ lotId: line.lot.id!.toHexString(), quantity: line.quantity }] };
+  }
+  const code = line.lot?.code != null && normalizeSerial(line.lot.code) === line.lot.code ? line.lot.code : undefined;
+  const id = line.lot?.id?.toHexString();
+  // The lot the invoice line was resolved to when it was sold is the one the goods come back to, whatever has happened to the lots since.
+  const pinned = line.lot?.resolvedId;
+  const lotRef = pinned instanceof ObjectId ? { id: pinned.toHexString(), pinned: true as const } : pinned === null ? { pinned: true as const } : id === undefined && code === undefined ? undefined : { ...(id === undefined ? {} : { id }), ...(code === undefined ? {} : { code }) };
+  return { ...base, ...(lotRef === undefined ? {} : { lotRef }), ...(line.lot === undefined && line.serials === undefined ? {} : { soft: true as const }) };
 }
 
 /** What building the document of a credit note needs. */

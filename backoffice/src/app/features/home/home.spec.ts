@@ -77,6 +77,7 @@ describe('Home', () => {
       expect(order).toEqual([
         'h1',
         'p',
+        'fc-home-integrator-alert',
         'fc-home-counters',
         'fc-home-activations',
         'fc-home-recent-activity',

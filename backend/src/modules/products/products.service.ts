@@ -22,6 +22,7 @@ import { perimeterOf } from '../product-catalog/availability.ts';
 import { entityVersion } from '../product-catalog/entity.service.ts';
 import { localizedName } from '../../db/localized-name.ts';
 import { applyChange } from '../product-categories/categories.document.ts';
+import { isLotBarcodeRow, plainBarcodeRows } from './products.barcodes.ts';
 import { blankProduct, duplicateProduct, productLoggable } from './products.document.ts';
 import { cyclicComponents, planProduct } from './products.plan.ts';
 import type { PlanDeps } from './products.plan.ts';
@@ -244,7 +245,8 @@ export function createProductsService(deps: ProductsServiceDeps): ProductsServic
   const warningsOf = async (principal: CatalogCaller, access: GroupAccess, document: Document): Promise<DuplicateWarning[]> => {
     const code = textOf(document['code']);
     const plu = textOf(document['plu']);
-    const barcodes = [...new Set((Array.isArray(document['barcode']) ? (document['barcode'] as unknown[]) : []).flatMap((item) => (typeof (item as Document | null)?.['value'] === 'string' ? [(item as Document)['value'] as string] : [])))];
+    // The barcodes of the lots are checked when they are written (`409 barcodeTaken`), not warned about here.
+    const barcodes = [...new Set(plainBarcodeRows(document['barcode']).flatMap((item) => (typeof (item as Document | null)?.['value'] === 'string' ? [(item as Document)['value'] as string] : [])))];
     const others = await repository.usingValues(principal, access, document['_id'] as ObjectId, { code: code === null || code === '' ? null : code, plu: plu === null || plu === '' ? null : plu, barcodes: barcodes.filter((value) => value !== '') });
     const warn = (field: string, uses: (other: Document) => boolean): DuplicateWarning[] => {
       const matches = others.filter(uses);
@@ -260,7 +262,7 @@ export function createProductsService(deps: ProductsServiceDeps): ProductsServic
       ...(plu === null || plu === '' ? [] : warn('plu', (other) => other['plu'] === plu)),
       ...(Array.isArray(document['barcode']) ? (document['barcode'] as unknown[]) : []).flatMap((item, index) => {
         const value = (item as Document | null)?.['value'] as unknown;
-        return typeof value === 'string' && value !== '' ? warn(`barcodes.${String(index)}`, (other) => barcodeValues(other).includes(value)) : [];
+        return typeof value === 'string' && value !== '' && !isLotBarcodeRow(item) ? warn(`barcodes.${String(index)}`, (other) => barcodeValues(other).includes(value)) : [];
       }),
     ];
   };

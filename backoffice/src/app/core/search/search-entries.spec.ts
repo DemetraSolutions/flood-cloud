@@ -662,7 +662,7 @@ describe('search entries: completeness', () => {
   it('keeps the tabs of the records in step with the constants they come from', () => {
     const count = (prefix: string) =>
       SEARCH_ENTRIES.filter((entry) => entry.id.startsWith(prefix)).length;
-    expect(count('product-tab-')).toBe(13);
+    expect(count('product-tab-')).toBe(14);
     expect(count('category-tab-')).toBe(4);
     expect(count('contact-tab-')).toBe(6);
     expect(count('user-tab-')).toBe(5);

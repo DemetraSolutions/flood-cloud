@@ -8,6 +8,7 @@ import { atLeastOne, imageSchema } from '../product-catalog/entity.schemas.ts';
 import { descriptionTexts, descriptionTextsPatch, nameTexts, nameTextsPatch } from '../product-catalog/texts.ts';
 import { MAX_PRODUCT_PLACES } from './products.availability.ts';
 import { CHOICE_PRICE_RULES, DELIVERY_UNITS, MODIFIER_TYPES, MODULAR_PRICE_RULES, PRODUCT_FAMILIES, PRODUCT_TYPES } from './products.mapper.ts';
+import { TRACKINGS } from './products.tracking.ts';
 
 /** Largest page of a list of products. */
 export const MAX_PRODUCTS_PAGE = 100;
@@ -233,6 +234,7 @@ export function commonShape() {
     code: optional(string({ max: 64, trim: true, pattern: NO_CONTROL })),
     plu: optional(nullable(string({ min: 1, max: 6, pattern: /^(0|[1-9][0-9]{0,5})$/ }))),
     barcodes: optional(barcodes()),
+    tracking: optional(enumOf(TRACKINGS)),
     favorite: optional(boolean()),
     favoriteHandheld: optional(boolean()),
     generic: optional(boolean()),
@@ -318,11 +320,11 @@ export const patchFields = <S extends Parameters<typeof object>[0]>(shape: S) =>
 });
 
 /**
- * The common fields without the ones the server of a point of sale never writes: `simpleCost` and `suppliers` (costs and suppliers of the whole group, which it cannot read either) and `image` and
- * `gallery` (the library of images is not its to use). A key that is not here is `422` `unknown`, like any unknown key, and nothing is written.
+ * The common fields without the ones the server of a point of sale never writes: `simpleCost` and `suppliers` (costs and suppliers of the whole group, which it cannot read either), `image` and
+ * `gallery` (the library of images is not its to use) and `tracking` (the kind of tracking of the stock is the backoffice's, D-42). A key that is not here is `422` `unknown`, like any unknown key, and nothing is written.
  */
 function storeShape() {
-  const { simpleCost: _cost, suppliers: _suppliers, image: _image, gallery: _gallery, ...rest } = commonShape();
+  const { simpleCost: _cost, suppliers: _suppliers, image: _image, gallery: _gallery, tracking: _tracking, ...rest } = commonShape();
   return rest;
 }
 

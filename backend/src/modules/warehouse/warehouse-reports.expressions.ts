@@ -101,6 +101,7 @@ export function stockProjection(placeId: ObjectId, storageId: ObjectId, language
   return {
     code: 1,
     'barcode.value': 1,
+    'barcode.lotId': 1,
     measureLoad: 1,
     measureDownload: 1,
     measureConversionRatio: 1,

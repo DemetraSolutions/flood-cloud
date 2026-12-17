@@ -155,6 +155,17 @@
       }
     </section>
 
+    @if (loadStock() && stockLines().length > 0) {
+      <section class="block" [attr.aria-label]="'DOCUMENTS.LOTS.TITLE' | t">
+        <h3>{{ 'DOCUMENTS.LOTS.TITLE' | t }}</h3>
+        <p class="note">{{ (unloads() ? 'DOCUMENTS.LOTS.UNLOAD_MESSAGE' : 'DOCUMENTS.LOTS.LOAD_MESSAGE') | t }}</p>
+        <fc-line-stock [lines]="stockLines()" [entries]="entries()" (entriesChange)="entries.set($event)" [errors]="stockErrors()" />
+      </section>
+    }
+    @if (trackingFailed()) {
+      <p class="problem" role="alert">{{ 'DOCUMENTS.LOTS.TRACKING_FAILED' | t }}</p>
+    }
+
     <section class="block" [attr.aria-label]="'DOCUMENTS.PASSIVE.MATCHES' | t">
       <h3>{{ 'DOCUMENTS.PASSIVE.MATCHES' | t }}</h3>
       <p class="note">{{ 'DOCUMENTS.PASSIVE.MATCHES_HINT' | t }}</p>

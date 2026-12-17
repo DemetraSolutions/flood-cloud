@@ -95,7 +95,7 @@ describe('the lookups by key of the group database', () => {
     assert.equal(await examined(db, 'rooms', () => repository.replace(caller, access, placeId, key(7), document('K-7'))), 1);
     assert.equal(await examined(db, 'rooms', () => repository.replace(caller, access, placeId, key('new'), document('K-new'))), 0);
     const { _id, ...made } = (await db.collection('rooms').findOne({ 'floodCloud.key': key('new') }))!;
-    assert.deepEqual([_id instanceof ObjectId, made], [true, document('K-new')]);
+    assert.deepEqual([_id instanceof ObjectId, made], [true, { ...document('K-new'), floodCloud: { ...document('K-new').floodCloud, rev: 1 } }]);
     assert.ok((await examined(db, 'rooms', async () => assert.equal(await repository.remove(caller, access, placeId, 'K-8'), 1))) <= 2);
     assert.equal(await db.collection('rooms').countDocuments({}), MANY);
   });

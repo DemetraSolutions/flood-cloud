@@ -17,7 +17,7 @@ import type { Databases } from '../../src/db/databases.ts';
 
 describe('the kind of resource of an event', () => {
   it('is derived from the type', () => {
-    assert.deepEqual((['order.created', 'order.canceled', 'tableReservation.created', 'tableReservation.updated', 'tableReservation.canceled'] as const).map(resourceKindOf), ['order', 'order', 'tableReservation', 'tableReservation', 'tableReservation']);
+    assert.deepEqual((['order.created', 'order.canceled', 'tableReservation.created', 'tableReservation.updated', 'tableReservation.canceled', 'tableQrKey.rotated', 'tableQr.tableRegenerated'] as const).map(resourceKindOf), ['order', 'order', 'tableReservation', 'tableReservation', 'tableReservation', 'tableQr', 'tableQr']);
   });
 });
 
@@ -120,6 +120,8 @@ describe('the service of the events, with the repositories replaced', () => {
     openChannel: async () => 1,
     releaseChannel: async () => undefined,
     invalidateChannel: async () => undefined,
+    setCapability: async () => undefined,
+    resetCapabilities: async () => undefined,
     channelStates: async () => [],
     watchChannels: () => {
       throw new Error('not watched here');
@@ -165,6 +167,27 @@ describe('the service of the events, with the repositories replaced', () => {
     const nothing = build({ invalidateChannel: () => Promise.reject(null) });
     await nothing.service.invalidate(placeId);
     assert.equal(nothing.logs.events[0]!['errorName'], 'undefined');
+  });
+
+  it('gives the payments of the feed even when their delivery cannot be recorded, and logs only the name of the error', async () => {
+    const paymentId = new ObjectId();
+    const confirmed = { id: paymentId, ledgerId: 'l', placeId, tableId: 't', billId: 'b', billRef: 'R', integratorId: new ObjectId(), integratorName: 'Pay', reference: 'r', idempotencyKey: 'k', status: 'confirmed', amountCents: 1, tipCents: 0, lines: [], holdExpiresAt: new Date(1_000_000_000_000), method: 'electronic', providerReference: 'P', confirmedAt: new Date(1_000_000_000_000), outcome: null, createdAt: new Date(), updatedAt: new Date() };
+    const logs = memoryLogger();
+    let ensured = 0;
+    const service = createStoreEventsService({
+      databases: {} as Databases,
+      logger: logs.logger,
+      now: () => 1_000_000_000_123,
+      repositoryOver: () => repository({ lastSeq: async () => 1, list: async () => [{ seq: 1, type: 'tablePayment.confirmed', resourceKind: 'tablePayment', resourceId: paymentId, occurredAt: new Date() }] }),
+      paymentsOver: () => ({ findManyInPlace: async () => [confirmed], markDelivered: async () => { throw failure('MongoNetworkError'); } }) as never,
+      paymentIndexes: { ensure: async () => { ensured += 1; return true; } },
+    });
+    const page = await service.list(ctx, { after: 0 });
+    assert.deepEqual([page.items.length, (page.items[0]!.current as { id: string }).id, ensured], [1, paymentId.toHexString(), 1]);
+    assert.deepEqual(logs.events.map((event) => event['errorName']), ['MongoNetworkError']);
+    assert.equal(logs.lines.join().includes('secret'), false);
+    const bare = createStoreEventsService({ databases: {} as Databases, logger: logs.logger, now: () => 1_000_000_000_123, repositoryOver: () => repository({ lastSeq: async () => 1, list: async () => [{ seq: 1, type: 'tablePayment.confirmed', resourceKind: 'tablePayment', resourceId: paymentId, occurredAt: new Date() }] }), paymentsOver: () => ({ findManyInPlace: async () => [], markDelivered: async () => undefined }) as never });
+    assert.equal((await bare.list(ctx, { after: 0 })).items[0]!.current, null);
   });
 
   it('logs a presence that fails, with the ids and the name, and still answers the page; the instant is the 30-second step below the clock', async () => {

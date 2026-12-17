@@ -5,6 +5,7 @@ import { issueMessageKey } from '../../core/api/field-issues';
 import { I18nService } from '../../core/i18n/i18n.service';
 import { failureMessage, SERVER_ERROR_KIND, waitText } from '../../shared/forms/form-errors';
 import { fieldAt } from '../users/users-errors';
+import { TRACKED_ISSUES } from './tracking.types';
 
 /** What a failed write tells the page: the text for the user, and whether the movement has to be read again. */
 export interface WriteFailure {
@@ -48,7 +49,20 @@ export function writeFailureMessage(i18n: I18nService, error: unknown): string {
 export function conflictText(i18n: I18nService, error: ApiError): string {
   const first = error.details[0];
   const key = first === undefined ? undefined : CONFLICTS[`${first.field}/${first.issue}`];
+  if (first !== undefined && key === undefined && TRACKED.has(first.issue)) {
+    return problemText(i18n, first);
+  }
   return key === undefined ? writeFailureMessage(i18n, error) : i18n.t(key);
+}
+
+/**
+ * Whether a `409` is the state of the lots or of the serial numbers refusing the lines (a lot with too little stock, a
+ * serial number already in stock or not there): the reasons name the lines, so they go under them like a `422`.
+ *
+ * @param error The error.
+ */
+export function isTrackedConflict(error: ApiError): boolean {
+  return error.code === 'CONFLICT' && error.details.length > 0 && error.details.every((detail) => TRACKED.has(detail.issue));
 }
 
 /**
@@ -92,8 +106,11 @@ export function createFailure(i18n: I18nService, error: unknown): string {
   return writeFailureMessage(i18n, error);
 }
 
+const TRACKED: ReadonlySet<string> = new Set(TRACKED_ISSUES);
+
 /** The reasons of the warehouse writes that have a text of their own; any other uses the common texts of the forms. */
 const OWN_ISSUES: Readonly<Record<string, string>> = {
+  ...Object.fromEntries(TRACKED_ISSUES.map((issue) => [issue, `WAREHOUSE.LOTS.ERROR.${issue.replace(/([a-z])([A-Z])/g, '$1_$2').toUpperCase()}`])),
   invalidStock: 'WAREHOUSE.ERROR.INVALID_STOCK',
   taxMissing: 'WAREHOUSE.ERROR.TAX_MISSING',
   priceMissing: 'WAREHOUSE.ERROR.PRICE_MISSING',
@@ -144,7 +161,8 @@ export function rejection(i18n: I18nService, error: ApiError, form: FieldTree<un
   const seen = new Set<string>();
   for (const detail of error.details) {
     const path = formField(detail.field);
-    const tree = fieldAt(form, path);
+    // The list of lines has no place to show a message: a lots or serial numbers reason about all of them goes in the list of problems.
+    const tree = path === 'lines' && TRACKED.has(detail.issue) ? undefined : fieldAt(form, path);
     if (tree === undefined) {
       problems.push(problemText(i18n, detail));
     } else if (!seen.has(path)) {
@@ -156,10 +174,14 @@ export function rejection(i18n: I18nService, error: ApiError, form: FieldTree<un
 }
 
 /**
- * Where the form has the field the server names: the quantity counted of a correction is the quantity of the line.
+ * Where the form has the field the server names: the quantity counted of a correction is the quantity of the line, and the lots and
+ * serial numbers of a line (or of the finished product of a production) are one field, `tracked`.
  *
  * @param field The `field` of an error detail.
  */
 function formField(field: string): string {
-  return field.replace(/^(lines\.\d+)\.countedQuantity$/, '$1.quantity');
+  return field
+    .replace(/^(lines\.\d+)\.countedQuantity$/, '$1.quantity')
+    .replace(/^(lines\.\d+)\.(?:lots|newLot|newLots|serials|unassignedCounted)(?:\..*)?$/, '$1.tracked')
+    .replace(/^(?:lots|newLot|serials)(?:\..*)?$/, 'tracked');
 }

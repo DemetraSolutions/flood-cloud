@@ -441,8 +441,8 @@ describe('GET /v1/groups/{groupId}/sales/{saleId}', () => {
       customer: { id: hex(contactA), displayName: 'Acme Srl' },
       invoiceable: false,
       products: [
-        { productId: hex(fixtureId('country', 1)), code: 'PZ', name: 'Pizza it', quantity: 2, unitPrice: 4, discount: 0, variants: '+ Extra x2, - Cipolla', index: 0, returned: 0 },
-        { productId: null, code: null, name: 'Libero', quantity: 1, unitPrice: 2, discount: 0, variants: null, index: 1, returned: 0 },
+        { productId: hex(fixtureId('country', 1)), code: 'PZ', name: 'Pizza it', quantity: 2, unitPrice: 4, discount: 0, variants: '+ Extra x2, - Cipolla', index: 0, returned: 0, lot: null, serials: [] },
+        { productId: null, code: null, name: 'Libero', quantity: 1, unitPrice: 2, discount: 0, variants: null, index: 1, returned: 0, lot: null, serials: [] },
       ],
       productsCount: 2,
       totals: { total: 10, taxable: 8.2, tax: 1.8, discount: { adjustment: 'discount', percentage: 10, value: 0 } },
@@ -480,7 +480,7 @@ describe('GET /v1/groups/{groupId}/sales/{saleId}', () => {
       assert.equal((await call(g().sa, 'GET', `${base()}/${hex(sid(1))}${query}`)).status, 422, query);
     }
     const refunded = (await call(g().sa, 'GET', `${base()}/${hex(sid(7))}`)).body.data;
-    assert.deepEqual([refunded.fiscalState, refunded.refunds], ['refunded', [{ report: 3, number: 9, date: '2026-05-05T08:00:00.000Z', amount: 15, canceled: false }]]);
+    assert.deepEqual([refunded.fiscalState, refunded.refunds], ['refunded', [{ report: 3, number: 9, date: '2026-05-05T08:00:00.000Z', amount: 15, canceled: false, products: [] }]]);
     // The broken sale reads as what it has.
     const broken = (await call(g().sa, 'GET', `${base()}/${hex(sid(10))}`)).body.data;
     assert.deepEqual([broken.total, broken.refunds.map((refund: { amount: number }) => refund.amount), broken.products, broken.note], [0, [0, 2, 0, 100], [], null]);

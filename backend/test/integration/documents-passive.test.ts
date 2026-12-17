@@ -624,3 +624,48 @@ describe('the upload', () => {
     assert.equal((await rawUpload([{ name: 'file', bytes: invoiceFile(), filename: FILE_NAME }], { path: `/groups/${hex(world.group(1).groupId)}/documents/passive/preview`, headers: {} })).status, 404);
   });
 });
+
+describe('the load of the goods of a passive invoice with lots (step LT3)', () => {
+  const lotted = async (): Promise<void> => {
+    await common().collection('groups').updateOne({ _id: g().groupId }, { $set: { 'settings.stockTracking': true, warehouseRules: { ...SALES_WAREHOUSE_RULES } } });
+    await db().collection('products').updateOne({ _id: productA }, { $set: { tracking: 'lot', lots: [] } });
+  };
+  const matched = (extra: Document = {}) => dataOf({ matches: [{ line: 0, productId: hex(productA) }], loadStock: true, ...extra });
+  const lotsOf = async (): Promise<Record<string, number>> => {
+    const level = (((await db().collection('products').findOne({ _id: productA }))!['quantity'] as Document)[`__${hex(place)}`] as Document)[`__${hex(storage)}`] as Document;
+    return Object.fromEntries(Object.entries((level['lots'] as Document | undefined) ?? {}).map(([key, amount]) => [key.slice(2), amount as number]));
+  };
+
+  it('refuses a tracked line without its lot, a position that moves nothing and lots that do not add up, then loads the lot the body creates', async () => {
+    await lotted();
+    assert.deepEqual(failure(await sendOf(invoiceFile({ number: 'L1' }), matched())), invalid(['data.lines.0.lots', 'lotRequired']));
+    assert.deepEqual(failure(await sendOf(invoiceFile({ number: 'L2' }), matched({ lines: [{ index: 1, newLot: { code: 'P1', expiry: null } }, { index: 0, newLot: { code: 'P1', expiry: null } }] }))), invalid(['data.lines.0.index', 'incorrect']));
+    assert.deepEqual(failure(await sendOf(invoiceFile({ number: 'L3' }), matched({ lines: [{ index: 0, lots: [{ lotId: hex(new ObjectId()), quantity: 3 }] }] }))), invalid(['data.lines.0.lots', 'incorrect']));
+    assert.equal(await documents().countDocuments({}), 0);
+    const reply = await sendOf(invoiceFile({ number: 'L4' }), matched({ lines: [{ index: 0, newLot: { code: 'P1', expiry: null } }] }));
+    assert.equal(reply.status, 201, JSON.stringify(reply.body));
+    assert.equal(await stockOf(productA), 60);
+    assert.deepEqual(Object.values(await lotsOf()), [10]);
+    // The edit judges the same way: a tracked line moved without its lot is refused before the stock changes.
+    const id = reply.body.data.id as string;
+    const read = await hand(g().sa, id);
+    const edited = await call(g().sa, 'PUT', `${base()}/passive/${id}`, { matches: [{ line: 0, productId: hex(productA) }], loadStock: true }, { 'if-match': read.headers.get('etag')! });
+    assert.deepEqual(failure(edited), invalid(['lines.0.lots', 'lotRequired']));
+    const lotId = Object.keys(await lotsOf())[0]!;
+    const again = await call(g().sa, 'PUT', `${base()}/passive/${id}`, { matches: [{ line: 0, productId: hex(productA) }], loadStock: true, lines: [{ index: 0, lots: [{ lotId, quantity: 10 }] }] }, { 'if-match': read.headers.get('etag')! });
+    assert.equal(again.status, 200, JSON.stringify(again.body));
+    assert.equal(await stockOf(productA), 60);
+  });
+
+  it('unloads for a credit note of the supplier from the lot the body names and refuses (409) a lot that has too little', async () => {
+    await lotted();
+    const first = await sendOf(invoiceFile({ number: 'L5' }), matched({ lines: [{ index: 0, newLot: { code: 'P1', expiry: null } }] }));
+    assert.equal(first.status, 201, JSON.stringify(first.body));
+    const lotId = Object.keys(await lotsOf())[0]!;
+    const short = await sendOf(invoiceFile({ number: 'N5', type: 'TD04' }), matched({ warehouseRuleId: 'd1', lines: [{ index: 0, lots: [{ lotId, quantity: 10 }] }] }));
+    assert.equal(short.status, 201, JSON.stringify(short.body));
+    assert.equal(await stockOf(productA), 50);
+    const over = await sendOf(invoiceFile({ number: 'N6', type: 'TD04' }), matched({ warehouseRuleId: 'd1', lines: [{ index: 0, lots: [{ lotId, quantity: 10 }] }] }));
+    assert.deepEqual(failure(over), [409, 'CONFLICT', [{ field: 'data.lines.0.lots', issue: 'lotInsufficient' }]]);
+  });
+});

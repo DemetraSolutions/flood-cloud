@@ -98,6 +98,8 @@ export function fakeDocument(overrides: Partial<DocumentDetail> = {}): DocumentD
         generic: false,
         taxId: null,
         timestampId: null,
+        lot: null,
+        serials: [],
       },
     ],
     linesTruncated: false,

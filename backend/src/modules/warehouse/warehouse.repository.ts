@@ -7,6 +7,8 @@ import { groupDatabaseFor } from '../../shared/security/scope/group-access.ts';
 import type { GroupAccess } from '../../shared/security/scope/group-access.ts';
 import type { ScopeHolder } from '../../shared/security/scope/principal.ts';
 import { isRecord } from '../groups/catalogs/kit.ts';
+import { trackingOf } from '../products/products.tracking.ts';
+import type { Tracking } from '../products/products.tracking.ts';
 import { PRODUCT_PROJECTION, stockProductOf } from '../stock/stock.repository.ts';
 import type { StockProduct } from '../stock/stock.resolve.ts';
 import type { CostGroup } from './warehouse.costs.ts';
@@ -81,6 +83,8 @@ const DETAIL_PROJECTION: Document = Object.freeze({
   'records.discountedPrice': 1,
   'records.value': 1,
   'records.qtLoad': 1,
+  'records.lot': 1,
+  'records.serials': 1,
 });
 
 /** What a manual movement needs to know of a product: whether it exists and is kept in stock, whether it has a bill of materials, and its barcodes. */
@@ -94,6 +98,8 @@ export interface WarehouseProduct {
   readonly hasBundle: boolean;
   /** The values of its barcodes. */
   readonly barcodes: readonly string[];
+  /** How the stock of the product is tracked (`none` for one that is not), as the product says: whether the group has the feature is a different question. */
+  readonly tracking?: Tracking;
 }
 
 /** The `warehouse` movements and the `products` the manual movements need, as the module sees them. Every read and write is scoped to the group of the verified access. */
@@ -231,7 +237,7 @@ export function createWarehouseRepository(databases: Databases, options: { reado
       const found = await bounded(() =>
         groupDatabaseFor(principal, access, databases)
           .collection('products')
-          .find({ _id: { $in: [...ids] }, trash: { $ne: true } }, { projection: { type: 1, 'availability.warehouse': 1, 'bundleProducts._id': 1, 'barcode.value': 1 }, limit: ids.length, maxTimeMS: LIST_MAX_TIME_MS })
+          .find({ _id: { $in: [...ids] }, trash: { $ne: true } }, { projection: { type: 1, tracking: 1, 'availability.warehouse': 1, 'bundleProducts._id': 1, 'barcode.value': 1 }, limit: ids.length, maxTimeMS: LIST_MAX_TIME_MS })
           .toArray(),
       );
       return found.map((product) => ({
@@ -239,6 +245,7 @@ export function createWarehouseRepository(databases: Databases, options: { reado
         type: product['type'],
         inStock: isRecord(product['availability']) && product['availability']['warehouse'] === true,
         hasBundle: Array.isArray(product['bundleProducts']) && product['bundleProducts'].length > 0,
+        tracking: trackingOf(product),
         barcodes: (Array.isArray(product['barcode']) ? (product['barcode'] as unknown[]) : []).flatMap((entry) => (isRecord(entry) && typeof entry['value'] === 'string' ? [entry['value']] : [])),
       }));
     },

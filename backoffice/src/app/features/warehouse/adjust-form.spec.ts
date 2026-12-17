@@ -14,6 +14,7 @@ import { AdjustForm, AdjustModel } from './adjust-form';
 import { MovementLines } from './movement-lines';
 import { emptyLine, LineModel } from './movement-model';
 import { StorageSelect } from './storage-select';
+import { TrackedPart } from './tracking.types';
 import { WarehouseApi } from './warehouse-api';
 import { OperationResult, SetupPlace } from './warehouse.types';
 
@@ -39,6 +40,8 @@ interface Page {
   submitting(): boolean;
   productSearch(): unknown;
 }
+
+const SERIAL: TrackedPart = { tracking: 'serial', mode: 'auto', lots: [], newLots: [], unassigned: '', serials: ['A1', 'A2'] };
 
 const result = (overrides: Partial<OperationResult> = {}): OperationResult => ({
   operation: { id: 'op1', type: 'adjustment' } as unknown as OperationResult['operation'],
@@ -245,5 +248,41 @@ describe('AdjustForm', () => {
     await submit();
     expect(page.dirty()).toBe(false);
     await view();
+  });
+
+  describe('lots and serial numbers', () => {
+    it('keeps what a line says about its lots or serial numbers', async () => {
+      const { page, lines, view } = await render();
+      lines().tracked.emit({ index: 0, value: SERIAL });
+      await view();
+      expect(page.model().lines[0].tracked).toEqual(SERIAL);
+    });
+
+    it('counts a product with serial numbers by the numbers, with no quantity typed', async () => {
+      const { page, fill, line, submit, create, errorsOf } = await render();
+      fill({ lines: [line({ quantity: '', tracked: SERIAL }), line({ key: 2, productId: 'p2', quantity: '2' })] });
+      await submit();
+      expect(errorsOf(page.adjustForm.lines[0].quantity)).toEqual([]);
+      expect(create.mock.calls[0][2]).toMatchObject({
+        lines: [{ productId: 'p1', serials: ['A1', 'A2'] }, { productId: 'p2', countedQuantity: 2 }],
+      });
+      expect((create.mock.calls[0][2] as { lines: object[] }).lines[0]).not.toHaveProperty('countedQuantity');
+    });
+
+    it('does not send a count whose lots or serial numbers are not complete', async () => {
+      const { page, fill, line, submit, create, errorsOf } = await render();
+      fill({ lines: [line({ quantity: '', tracked: { ...SERIAL, tracking: 'lot', mode: 'existing', serials: [] } })] });
+      await submit();
+      expect(errorsOf(page.adjustForm.lines[0].tracked)).toEqual(['incorrect']);
+      expect(create).not.toHaveBeenCalled();
+    });
+
+    it('shows the refusal for the lots of a line under that line', async () => {
+      const { page, fill, line, submit, create } = await render();
+      create.mockRejectedValue(fakeApiError(422, 'VALIDATION_ERROR', [{ field: 'lines.0.serials', issue: 'serialsRequired' }]));
+      fill({ lines: [line({ quantity: '', tracked: SERIAL })] });
+      await submit();
+      expect(page.adjustForm.lines[0].tracked().errors()[0].message).toBe('WAREHOUSE.LOTS.ERROR.SERIALS_REQUIRED');
+    });
   });
 });

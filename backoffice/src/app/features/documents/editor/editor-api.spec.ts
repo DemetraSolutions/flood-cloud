@@ -79,4 +79,21 @@ describe('DocumentEditorApi', () => {
       expect(await done).toBe(expected);
     }
   });
+
+  it('reads how a product is tracked, with its lots when it has them', async () => {
+    const product = `${API}/v1/groups/${GROUP}/products/p1`;
+    const lots = api.tracking(GROUP, 'p1');
+    await settle();
+    backend().expectOne(product).flush({ data: { tracking: 'lotExpiry' } });
+    await settle();
+    backend().expectOne(`${product}/lots`).flush({ data: [{ id: 'l1', code: 'A', expiry: '2027-01-31', supplierId: null, barcode: null }] });
+    expect(await lots).toEqual({ tracking: 'lotExpiry', lots: [{ id: 'l1', code: 'A', expiry: '2027-01-31' }] });
+
+    for (const stored of ['serial', 'none', 'garbage', undefined]) {
+      const other = api.tracking(GROUP, 'p1');
+      await settle();
+      backend().expectOne(product).flush({ data: stored === undefined ? {} : { tracking: stored } });
+      expect(await other).toEqual({ tracking: stored === 'serial' ? 'serial' : 'none', lots: [] });
+    }
+  });
 });

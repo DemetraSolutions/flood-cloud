@@ -1,6 +1,8 @@
 import { ObjectId } from 'mongodb';
 import type { Document } from 'mongodb';
 import type { StockLine } from '../stock/stock.resolve.ts';
+import { trackingLineFields } from './documents.tracking.ts';
+import type { LineTracking } from './documents.tracking.ts';
 
 /**
  * What the two actions of a supplier order (`doc/Tasks.md` step DOC8a) read of its stored lines: the rows of the file for the supplier (the Logista export) and the lines the warehouse is loaded with. Pure functions of the stored `records`; nothing here reads or writes the
@@ -82,24 +84,42 @@ export function logistaLinesOf(document: Document, ratios: ReadonlyMap<string, u
   return { rows, skipped };
 }
 
+/** A line of an order that loads the warehouse, with the position of the record it is made from. */
+export interface OrderStockLine {
+  /** The position of the record in the order. */
+  readonly index: number;
+  readonly line: StockLine;
+}
+
 /**
- * The lines that load the warehouse with an order: every line of a product, in the unit of load the line carries (`qtLoad`, for an order made in that unit) or else in sale units, which the stock converts with the ratio of the product. A free line moves nothing; the stock
- * service decides what a product that is not kept in stock, a service or a kit does.
+ * The lines that load the warehouse with an order, each with the position of its record: every line of a product, in the unit of load the line carries (`qtLoad`, for an order made in that unit) or else in sale units, which the stock converts with the ratio of the product. A free
+ * line moves nothing; the stock service decides what a product that is not kept in stock, a service or a kit does. The lots and serial numbers a body named for a position (step LT3) go with its line.
+ *
+ * @param document The stored order.
+ * @param tracking What the body said of the lots and serial numbers of the lines, by position of the record.
+ */
+export function orderStockLines(document: Document, tracking: ReadonlyMap<number, LineTracking> = new Map()): OrderStockLine[] {
+  const lines: OrderStockLine[] = [];
+  recordsOf(document).forEach((record, index) => {
+    const id = record === null ? null : idObjectOf(record['_id']);
+    if (record === null || id === null || record['freeProduct'] === true) {
+      return;
+    }
+    const extra = trackingLineFields(tracking.get(index));
+    if (positive(record['qtLoad'])) {
+      lines.push({ index, line: { productId: id.toHexString(), quantity: record['qtLoad'], unit: 'load', ...extra } });
+    } else if (positive(record['qt'])) {
+      lines.push({ index, line: { productId: id.toHexString(), quantity: record['qt'], unit: 'sale', ...extra } });
+    }
+  });
+  return lines;
+}
+
+/**
+ * The lines that load the warehouse with an order, without the positions (see {@link orderStockLines}).
  *
  * @param document The stored order.
  */
 export function stockLinesOf(document: Document): StockLine[] {
-  const lines: StockLine[] = [];
-  for (const record of recordsOf(document)) {
-    const id = record === null ? null : idObjectOf(record['_id']);
-    if (record === null || id === null || record['freeProduct'] === true) {
-      continue;
-    }
-    if (positive(record['qtLoad'])) {
-      lines.push({ productId: id.toHexString(), quantity: record['qtLoad'], unit: 'load' });
-    } else if (positive(record['qt'])) {
-      lines.push({ productId: id.toHexString(), quantity: record['qt'], unit: 'sale' });
-    }
-  }
-  return lines;
+  return orderStockLines(document).map((entry) => entry.line);
 }

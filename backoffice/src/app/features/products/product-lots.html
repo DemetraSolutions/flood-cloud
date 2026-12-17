@@ -1,0 +1,137 @@
+@if (failure(); as message) {
+  <fc-form-error [message]="message" />
+  @if (staleVersion()) {
+    <div class="actions">
+      <button fc-button variant="secondary" type="button" (click)="onStale()">
+        {{ 'PRODUCT_LOTS.RELOAD' | t }}
+      </button>
+    </div>
+  }
+}
+<div class="actions">
+  @if (canWrite()) {
+    <button fc-button type="button" [disabled]="full() || listed.isLoading()" (click)="editing.set('new')">
+      {{ 'PRODUCT_LOTS.NEW' | t }}
+    </button>
+  }
+  <button fc-button variant="secondary" type="button" [disabled]="listed.isLoading()" (click)="reload()">
+    {{ 'PRODUCT_LOTS.REFRESH' | t }}
+  </button>
+</div>
+@if (full()) {
+  <p class="note" role="status">{{ 'PRODUCT_LOTS.FULL' | t: { limit } }}</p>
+}
+@if (loadFailure(); as message) {
+  <fc-error-state [title]="'PRODUCT_LOTS.LOAD_ERROR' | t" [message]="message" [requestId]="loadRequestId()" (retry)="reload()" />
+} @else if (listed.isLoading() && !listed.hasValue()) {
+  <p role="status">{{ 'COMMON.LOADING' | t }}</p>
+} @else if (rows().length === 0) {
+  <fc-empty-state [title]="'PRODUCT_LOTS.EMPTY' | t" [message]="'PRODUCT_LOTS.EMPTY_HINT' | t" />
+} @else {
+  <ul class="rows">
+    @for (row of rows(); track row.lot.id) {
+      <li>
+        <div class="lot-head">
+          <h3>{{ row.lot.code }}</h3>
+          @if (row.expired) {
+            <fc-status-badge tone="danger">{{ 'PRODUCT_LOTS.EXPIRED' | t }}</fc-status-badge>
+          }
+        </div>
+        <dl class="facts">
+          <dt>{{ 'PRODUCT_LOTS.FIELD.EXPIRY' | t }}</dt>
+          <dd>{{ row.expiry ?? ('PRODUCT_LOTS.NONE' | t) }}</dd>
+          <dt>{{ 'PRODUCT_LOTS.FIELD.SUPPLIER' | t }}</dt>
+          <dd>{{ row.supplier ?? ('PRODUCT_LOTS.NONE' | t) }}</dd>
+          <dt>{{ 'PRODUCT_LOTS.FIELD.BARCODE' | t }}</dt>
+          <dd>{{ row.lot.barcode ?? ('PRODUCT_LOTS.NO_BARCODE' | t) }}</dd>
+          @if (unassigned() !== null) {
+            <dt>{{ 'PRODUCT_LOTS.STOCK' | t }}</dt>
+            <dd>
+              @if (row.stock.length === 0) {
+                {{ 'PRODUCT_LOTS.NO_STOCK' | t }}
+              } @else {
+                <ul class="stock-list">
+                  @for (entry of row.stock; track entry.where) {
+                    <li>{{ entry.where + ': ' + entry.quantity }}</li>
+                  }
+                </ul>
+              }
+            </dd>
+          }
+        </dl>
+        <div class="actions">
+          @if (row.lot.barcode !== null) {
+            <a fc-button variant="secondary" [routerLink]="printCode(row.lot)" [attr.aria-label]="'PRODUCT_LOTS.ARIA.PRINT_CODE' | t: { code: row.lot.code }">{{ 'PRODUCT_LOTS.PRINT_CODE' | t }}</a>
+          } @else if (canWrite()) {
+            <button
+              fc-button
+              variant="secondary"
+              type="button"
+              [disabled]="busy()"
+              [attr.aria-label]="'PRODUCT_LOTS.ARIA.GENERATE_BARCODE' | t: { code: row.lot.code }"
+              (click)="generate(row.lot)"
+            >
+              {{ 'PRODUCT_LOTS.GENERATE_BARCODE' | t }}
+            </button>
+          }
+          <a fc-button variant="secondary" [routerLink]="printGs1(row.lot)" [attr.aria-label]="'PRODUCT_LOTS.ARIA.PRINT_GS1' | t: { code: row.lot.code }">{{ 'PRODUCT_LOTS.PRINT_GS1' | t }}</a>
+          @if (canWrite()) {
+            <button
+              fc-button
+              variant="secondary"
+              type="button"
+              [disabled]="busy()"
+              [attr.aria-label]="'PRODUCT_LOTS.ARIA.EDIT' | t: { code: row.lot.code }"
+              (click)="editing.set(row.lot)"
+            >
+              {{ 'PRODUCT_LOTS.EDIT' | t }}
+            </button>
+            <button
+              fc-button
+              variant="danger"
+              type="button"
+              [disabled]="busy()"
+              [attr.aria-label]="'PRODUCT_LOTS.ARIA.DELETE' | t: { code: row.lot.code }"
+              (click)="deleting.set(row.lot)"
+            >
+              {{ 'PRODUCT_LOTS.DELETE.ACTION' | t }}
+            </button>
+          }
+        </div>
+      </li>
+    }
+  </ul>
+  @if (unassignedRows().length > 0) {
+    <section class="unassigned">
+      <h3>{{ 'PRODUCT_LOTS.UNASSIGNED' | t }}</h3>
+      <p class="note">{{ 'PRODUCT_LOTS.UNASSIGNED_HINT' | t }}</p>
+      <ul class="stock-list">
+        @for (entry of unassignedRows(); track entry.where) {
+          <li>{{ entry.where + ': ' + entry.quantity }}</li>
+        }
+      </ul>
+    </section>
+  }
+}
+@if (editing(); as target) {
+  <fc-product-lot-form
+    [groupId]="groupId()"
+    [productId]="productId()"
+    [lot]="target === 'new' ? null : target"
+    [withExpiry]="withExpiry()"
+    [etag]="version()"
+    (saved)="onSaved($event)"
+    (stale)="onStale()"
+    (closed)="editing.set(null)"
+  />
+}
+<fc-confirm-dialog
+  [heading]="'PRODUCT_LOTS.DELETE.TITLE' | t"
+  [message]="'PRODUCT_LOTS.DELETE.MESSAGE' | t: { code: deleting()?.code ?? '' }"
+  [confirmLabel]="'PRODUCT_LOTS.DELETE.ACTION' | t"
+  [danger]="true"
+  [busy]="busy()"
+  [open]="deleting() !== null"
+  (openChange)="deleting.set(null)"
+  (confirmed)="remove()"
+/>

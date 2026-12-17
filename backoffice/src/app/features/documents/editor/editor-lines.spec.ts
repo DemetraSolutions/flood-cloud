@@ -5,6 +5,7 @@ import { form } from '@angular/forms/signals';
 import { echoTranslations, fakePreviewLine } from '../../../../testing/document-editor';
 import { SearchCombobox } from '../../../shared/ui/search-combobox/search-combobox';
 import { EditorLines, LinePick } from './editor-lines';
+import { ProductTracking } from '../lot-serials';
 import { LineModel, newLine } from './editor-model';
 import { MAX_LINES } from './editor-rules';
 import { PreviewLine } from './editor.types';
@@ -16,6 +17,9 @@ interface Inputs {
   readOnly?: boolean;
   loadUnit?: boolean;
   ratios?: Map<string, number | null>;
+  tracking?: Map<string, ProductTracking>;
+  trackingFailed?: boolean;
+  load?: boolean;
 }
 
 function render(inputs: Inputs = {}) {
@@ -32,6 +36,9 @@ function render(inputs: Inputs = {}) {
   fixture.componentRef.setInput('readOnly', inputs.readOnly ?? false);
   fixture.componentRef.setInput('loadUnit', inputs.loadUnit ?? false);
   fixture.componentRef.setInput('ratios', inputs.ratios ?? new Map());
+  fixture.componentRef.setInput('tracking', inputs.tracking ?? new Map());
+  fixture.componentRef.setInput('trackingFailed', inputs.trackingFailed ?? false);
+  fixture.componentRef.setInput('load', inputs.load ?? false);
   fixture.componentRef.setInput('taxOptions', [{ value: 't1', label: '22%' }]);
   fixture.detectChanges();
   const root = fixture.nativeElement as HTMLElement;
@@ -184,6 +191,59 @@ describe('EditorLines', () => {
 
     it('shows a dash for a product whose ratio is not read yet', () => {
       expect(loadInput(render({ lines: product, loadUnit: true }).root)!.value).toBe('—');
+    });
+  });
+
+  describe('lots and serial numbers', () => {
+    const product = (change: object = {}) => [{ ...newLine(1), productId: 'p1', label: 'Latte', ...change }];
+
+    it('shows nothing for a product without tracking or one that is not read', () => {
+      const none = render({ lines: product(), tracking: new Map([['p1', { tracking: 'none', lots: [] }]]) });
+      expect(none.labels()).not.toContain('DOCUMENTS.LOTS.LOT');
+      TestBed.resetTestingModule();
+      expect(render({ lines: product() }).labels()).not.toContain('DOCUMENTS.LOTS.SERIALS');
+      TestBed.resetTestingModule();
+      expect(render({ lines: product(), trackingFailed: true }).root.querySelector('[role="alert"]')?.textContent).toContain('DOCUMENTS.LOTS.TRACKING_FAILED');
+    });
+
+    it('lets the user choose the lot of a product tracked by lot', () => {
+      const { root, fixture, labels } = render({
+        lines: product({ lotId: 'l2' }),
+        tracking: new Map([['p1', { tracking: 'lotExpiry', lots: [{ id: 'l1', code: 'A', expiry: null }, { id: 'l2', code: 'B', expiry: '2027-01-31' }] }]]),
+      });
+      expect(labels()).toContain('DOCUMENTS.LOTS.LOT');
+      const select = [...root.querySelectorAll('select')].find((element) => element.textContent?.includes('DOCUMENTS.LOTS.LOT_AUTOMATIC'))!;
+      expect([...select.options].map((option) => option.textContent?.trim())).toEqual(['DOCUMENTS.LOTS.LOT_AUTOMATIC', 'A', expect.stringContaining('B')]);
+      select.dispatchEvent(new Event('blur'));
+      fixture.detectChanges();
+      expect(labels()).not.toContain('DOCUMENTS.LOTS.SERIALS');
+    });
+
+    it('lets the user enter the serial numbers of a product tracked by serial number, one by one', () => {
+      const { root, fixture } = render({ lines: product({ qt: '3', serials: ['A', 'B'] }), tracking: new Map([['p1', { tracking: 'serial', lots: [] }]]) });
+      expect(root.querySelector('textarea')).toBeNull();
+      expect(root.textContent).toContain('SHARED.SERIALS.COUNT {"count":2,"max":300}');
+      const entry = root.querySelector<HTMLInputElement>('fc-serial-list input')!;
+      entry.value = 'C';
+      entry.dispatchEvent(new Event('input'));
+      entry.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+      fixture.detectChanges();
+      expect(root.textContent).toContain('SHARED.SERIALS.COUNT {"count":3,"max":300}');
+      entry.dispatchEvent(new Event('blur'));
+      fixture.detectChanges();
+      expect(root.querySelector('select[aria-invalid]')).toBeNull();
+    });
+
+    it('does not promise an automatic lot when the goods go into the warehouse', () => {
+      const lots = new Map<string, ProductTracking>([['p1', { tracking: 'lot', lots: [{ id: 'l1', code: 'A', expiry: null }] }]]);
+      const unload = render({ lines: product(), tracking: lots });
+      expect(unload.root.textContent).toContain('DOCUMENTS.LOTS.LOT_AUTOMATIC');
+      expect(unload.root.textContent).toContain('DOCUMENTS.LOTS.LOT_HINT');
+      TestBed.resetTestingModule();
+      const load = render({ lines: product(), tracking: lots, load: true });
+      expect(load.root.textContent).not.toContain('DOCUMENTS.LOTS.LOT_AUTOMATIC');
+      expect(load.root.textContent).toContain('DOCUMENTS.LOTS.CHOOSE');
+      expect(load.root.textContent).toContain('DOCUMENTS.LOTS.LOT_LOAD_HINT');
     });
   });
 });

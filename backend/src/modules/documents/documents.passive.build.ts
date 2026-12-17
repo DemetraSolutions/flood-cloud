@@ -9,6 +9,8 @@ import type { MatchBy } from './documents.passive.match.ts';
 import type { ParsedPassiveInvoice, PassiveId, PassiveLine } from './documents.passive.parse.ts';
 import { PASSIVE_DOCUMENT_TYPE } from './documents.passive.schemas.ts';
 
+import { trackingLineFields } from './documents.tracking.ts';
+import type { LineTracking } from './documents.tracking.ts';
 /**
  * What a passive invoice is made of in the database (`doc/Tasks.md` step DOC6): the fields of the legacy `doc3` the other documents have (so the detail, the list and the legacy readers understand it), the `floodCloud.passive` container, the key that detects a
  * duplicate and the stock target of the goods. The figures are **the supplier's**: nothing is recalculated; a line keeps its unit price, its quantity and its total, and the discount of the line is derived from them. Nothing here reads or writes the database.
@@ -189,11 +191,12 @@ export const passiveDateOf = (invoice: ParsedPassiveInvoice): Date => new Date(`
  * @param invoice The invoice read from the file.
  * @param choices The matched lines.
  * @param place Where and with which rule the goods move.
+ * @param tracking The lots and serial numbers the user named for the lines, by position in the file (step LT3); the load is judged as a manual one.
  */
-export function passiveStockTargetOf(invoice: ParsedPassiveInvoice, choices: ReadonlyMap<number, LineChoice>, place: { readonly companyId: ObjectId; readonly placeId: ObjectId; readonly storageId: ObjectId | null; readonly ruleId: string | null }): StockTarget | null {
+export function passiveStockTargetOf(invoice: ParsedPassiveInvoice, choices: ReadonlyMap<number, LineChoice>, place: { readonly companyId: ObjectId; readonly placeId: ObjectId; readonly storageId: ObjectId | null; readonly ruleId: string | null }, tracking: ReadonlyMap<number, LineTracking> = new Map()): StockTarget | null {
   const moved: StockLine[] = invoice.lines.flatMap((line) => {
     const choice = choices.get(line.index);
-    return choice === undefined || line.quantity <= 0 ? [] : [{ productId: choice.product.id.toHexString(), quantity: line.quantity, unit: 'sale' as const }];
+    return choice === undefined || line.quantity <= 0 ? [] : [{ productId: choice.product.id.toHexString(), quantity: line.quantity, unit: 'sale' as const, ...trackingLineFields(tracking.get(line.index)) }];
   });
   if (moved.length === 0) {
     return null;
@@ -207,6 +210,7 @@ export function passiveStockTargetOf(invoice: ParsedPassiveInvoice, choices: Rea
     load: returned ? [] : moved,
     ...(place.storageId === null ? {} : { storageId: place.storageId }),
     ...(place.ruleId === null ? {} : { ruleId: place.ruleId }),
+    strict: true,
     reference: { type: PASSIVE_DOCUMENT_TYPE, date: passiveDateOf(invoice), number: invoice.number },
   };
 }

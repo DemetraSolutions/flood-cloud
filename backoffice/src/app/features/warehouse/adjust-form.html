@@ -48,11 +48,13 @@
     [values]="model().lines"
     [search]="productSearch()"
     [counting]="true"
+    kind="adjust"
     [quantityLabel]="'WAREHOUSE.LINES.COUNTED' | t"
     [currency]="currency()"
     (add)="addLine()"
     (remove)="removeLine($event)"
     (pick)="onPick($event)"
+    (tracked)="onTracked($event)"
   />
 
   <fc-action-bar>

@@ -1,0 +1,58 @@
+# The e-invoicing worker holds the same MongoDB connection string as the backend (user decision of
+# 2026-12-16: no dedicated Atlas user) and the private key of the Aruba credentials. This policy limits
+# lateral movement if the pod is ever compromised: nothing may reach it, and it may only call DNS, Aruba
+# and MongoDB Atlas, never the cluster network, the VPC or the metadata server.
+#
+# Effective only with Dataplane V2 or Calico enabled on the cluster (doc/Cloud-Setup.md section 2.2);
+# otherwise the object is accepted but not enforced.
+#
+# Ingress: no rules, so everything is denied. The worker has no Service. The kubelet probes from the node
+# still work: GKE always allows traffic from the node to its own pods, with Dataplane V2 as well. If a
+# probe ever fails with this policy applied on Dataplane V2, check the connection logging first, and only
+# then add an ipBlock for the node range (the pod and node CIDRs of the cluster).
+#
+# Egress:
+#  - DNS on port 53 (UDP and TCP) to any destination: it covers kube-dns and the NodeLocal DNSCache
+#    link-local address 169.254.20.10, which the internet rule below excludes.
+#  - TCP 443 (Aruba, *.fatturazioneelettronica.aruba.it) and TCP 27017 (MongoDB Atlas, reached over the
+#    internet, see doc/Cloud-Setup.md) to the public internet only: the private, shared and link-local
+#    ranges are excluded (cluster, VPC, metadata server). The worker calls no Google API (see serviceaccount.yaml).
+#    Host names cannot be filtered by a standard NetworkPolicy. If Atlas ever moves to peering or a private
+#    endpoint (private addresses), add an ipBlock for that block.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: flood-cloud-einvoicing-worker
+  namespace: flood-v2
+  labels:
+    app.kubernetes.io/name: flood-cloud-einvoicing-worker
+    app.kubernetes.io/part-of: flood-cloud
+    app.kubernetes.io/component: einvoicing-worker
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: flood-cloud-einvoicing-worker
+  policyTypes:
+    - Ingress
+    - Egress
+  ingress: []
+  egress:
+    - ports:
+        - protocol: UDP
+          port: 53
+        - protocol: TCP
+          port: 53
+    - to:
+        - ipBlock:
+            cidr: 0.0.0.0/0
+            except:
+              - 10.0.0.0/8
+              - 172.16.0.0/12
+              - 192.168.0.0/16
+              - 100.64.0.0/10
+              - 169.254.0.0/16
+      ports:
+        - protocol: TCP
+          port: 443
+        - protocol: TCP
+          port: 27017

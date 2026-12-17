@@ -29,12 +29,14 @@ import {
   quantityIssue,
   stockLineBody,
   withoutLine,
+  withTracked,
 } from './movement-model';
 import { LoadImport } from './load-import';
 import { LoadPreview, previewDateTime, previewLines } from './load-preview';
-import { LineMerge, LinePick, MovementLines } from './movement-lines';
+import { LineMerge, LinePick, LineTrackedChange, MovementLines } from './movement-lines';
 import { SubmitRun } from './movement-submit';
 import { StorageSelect } from './storage-select';
+import { isDerived, TrackedKind, trackedIssue } from './tracking.types';
 import { WarehouseApi } from './warehouse-api';
 import { ruleTypeOf, SetupPlace, SetupRule, warehouseRoute } from './warehouse.types';
 
@@ -147,6 +149,7 @@ export class StockForm {
   protected readonly productSearch = computed<((text: string) => Promise<readonly SearchOption[]>) | null>(() =>
     this.canReadProducts() ? (text) => this.api.products(this.groupId(), text, false) : null,
   );
+  protected readonly trackedKind = computed<TrackedKind>(() => (this.type() === 'L' ? 'load' : 'unload'));
   protected readonly formId = computed(() => `movement-form-${this.type()}`);
   protected readonly titleKey = computed(() => (this.type() === 'L' ? 'WAREHOUSE.NEW.LOAD_SUBMIT' : 'WAREHOUSE.NEW.UNLOAD_SUBMIT'));
 
@@ -166,7 +169,8 @@ export class StockForm {
     validate(path.documentDate, ({ value }) => (value() === '' || isDay(value()) ? undefined : { kind: 'format' }));
     applyEach(path.lines, (line) => {
       validate(line.productId, ({ value, valueOf }) => (value() === '' ? { kind: 'required' } : valueOf(path.lines).filter((other) => other.productId === value()).length > 1 ? { kind: 'duplicate' } : undefined));
-      validate(line.quantity, ({ value }) => number(quantityIssue(value(), false)));
+      validate(line.quantity, ({ value, valueOf }) => (isDerived(valueOf(line.tracked)) ? undefined : number(quantityIssue(value(), false))));
+      validate(line.tracked, ({ value }) => number(trackedIssue(value(), this.trackedKind()) === undefined ? undefined : 'incorrect'));
       validate(line.price, ({ value }) => number(optionalIssue(value(), 1_000_000_000)));
       validate(line.tax, ({ value }) => number(optionalIssue(value(), 100)));
       validate(line.discount1, ({ value }) => number(optionalIssue(value(), 100)));
@@ -249,6 +253,10 @@ export class StockForm {
     this.model.update((model) => ({ ...model, lines: pickProduct(model.lines, pick.index, pick.option) }));
   }
 
+  protected onTracked(change: LineTrackedChange): void {
+    this.model.update((model) => ({ ...model, lines: withTracked(model.lines, change.index, change.value) }));
+  }
+
   protected onMerge(merge: LineMerge): void {
     this.model.update((model) => ({ ...model, lines: mergeLines(model.lines, merge.from, merge.into) }));
   }
@@ -276,7 +284,7 @@ export class StockForm {
       ...optional('documentNumber', model.documentNumber),
       ...optional('documentDate', model.documentDate),
       ...optional('note', model.note),
-      lines: model.lines.map((line) => stockLineBody(line, supplier, model.listId)),
+      lines: model.lines.map((line) => stockLineBody(line, supplier, model.listId, this.trackedKind())),
     };
   }
 

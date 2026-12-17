@@ -221,6 +221,26 @@ dialog .body > p {
 }
 
 /*
+ * The sheet of the QR codes of the tables (`.qr-printing`, set while it prints) is the only thing
+ * that goes on paper: at every level between the page and the sheet the other children are hidden,
+ * and the shell, which scrolls inside the viewport, gives way to the flow of the pages.
+ */
+@media print {
+  body:has(.qr-printing) *:has(.qr-printing) > :not(:has(.qr-printing)):not(.qr-printing) {
+    display: none !important;
+  }
+
+  body:has(.qr-printing) fc-shell,
+  body:has(.qr-printing) fc-shell .body,
+  body:has(.qr-printing) fc-shell main {
+    display: block !important;
+    block-size: auto !important;
+    overflow: visible !important;
+    padding: 0 !important;
+  }
+}
+
+/*
  * Anchoring of the action bar (`fc-action-bar`), ported from flood-ai's layout.css.
  *
  * The bar sits at the bottom of the visible area even on a short page, and sticks to the bottom

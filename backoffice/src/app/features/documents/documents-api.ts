@@ -4,6 +4,7 @@ import { firstValueFrom } from 'rxjs';
 import { ApiData } from '../../core/api/api.types';
 import type { ExportFormat } from '../../shared/ui/export-menu/export-file';
 import { DocumentDetail } from './documents.types';
+import { StockLineBody } from './line-stock.model';
 import { PassiveChoices, PassiveCreateData, PassivePreview } from './passive.types';
 
 /** A file the server sent, with the name it proposed (`null` when it proposed none). */
@@ -22,6 +23,8 @@ export interface LogistaFile extends Download {
 export interface StockLoadBody {
   readonly storageId?: string;
   readonly warehouseRuleId?: string;
+  /** The lot or the serial numbers of the lines of tracked products (groups with stock tracking). */
+  readonly lines?: readonly StockLineBody[];
 }
 
 /**

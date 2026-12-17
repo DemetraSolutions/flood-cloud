@@ -1,6 +1,7 @@
 import { ApiError, apiErrorMessageKey } from '../../core/api/api-error';
 import { I18nService } from '../../core/i18n/i18n.service';
-import { writeFailureMessage, conflictText, WriteFailure } from './warehouse-errors';
+import { TRACKED_ISSUES } from './tracking.types';
+import { writeFailureMessage, conflictText, issueText, WriteFailure } from './warehouse-errors';
 
 /** Whether the outcome of a request is not known: the network failed or the server did. */
 function uncertain(error: ApiError): boolean {
@@ -29,6 +30,11 @@ export function inventoryFailure(i18n: I18nService, error: unknown): WriteFailur
     }
     if (error.code === 'VALIDATION_ERROR' && error.details.some((detail) => detail.field === 'uncounted' && detail.issue === 'differs')) {
       return { message: i18n.t('WAREHOUSE.INVENTORY.ERROR.DIFFERS'), reread: true };
+    }
+    // The lots and serial numbers of a count (D-42): the reason has a sentence of its own.
+    const tracked = error.code === 'VALIDATION_ERROR' ? error.details.find((detail) => /^counts(\.|$)/.test(detail.field) && TRACKED_ISSUES.includes(detail.issue)) : undefined;
+    if (tracked !== undefined) {
+      return { message: issueText(i18n, tracked.issue), reread: false };
     }
     if (error.code === 'VALIDATION_ERROR' && error.details.some((detail) => /^counts\.\d+\.productId$/.test(detail.field))) {
       return { message: i18n.t('WAREHOUSE.INVENTORY.ERROR.COUNT_PRODUCT'), reread: true };

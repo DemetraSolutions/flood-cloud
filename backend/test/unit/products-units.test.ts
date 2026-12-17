@@ -189,6 +189,22 @@ describe('the planner of the writes, with collaborators that fail in the ways a 
     assert.deepEqual(tooMany.issues, [{ field: 'components', issue: 'tooMany' }]);
   });
 
+  it('guards the serial numbers, and the stock when a lot tracking is involved, as read when it changes the tracking', async () => {
+    const tracked = { ...access, features: { ...FEATURES, stockTracking: true } } as unknown as GroupAccess;
+    const stock = { __p: { __s: { value: 3 } } };
+    const warehouse = { pos: true, warehouse: true, scales: false, ecommerce: false };
+    const fromLot = legacyFullProduct({ _id: id, availability: warehouse, tracking: 'lot', quantity: stock });
+    const toNone = await planProduct(planDeps(), { principal: sa, access: tracked, id, stored: fromLot, body: { tracking: 'none' }, creating: false });
+    assert.deepEqual(toNone.issues, []);
+    assert.deepEqual([Object.keys(toNone.readValues).sort(), toNone.readValues['quantity'], toNone.readValues['serials']], [['quantity', 'serials', 'tracking'], stock, undefined]);
+    const toLot = await planProduct(planDeps(), { principal: sa, access: tracked, id, stored: legacyFullProduct({ _id: id, availability: warehouse, quantity: stock }), body: { tracking: 'lotExpiry' }, creating: false });
+    assert.deepEqual(Object.keys(toLot.readValues).sort(), ['quantity', 'serials', 'tracking']);
+    const toSerial = await planProduct(planDeps(), { principal: sa, access: tracked, id, stored: legacyFullProduct({ _id: id, availability: warehouse, quantity: stock }), body: { tracking: 'serial' }, creating: false });
+    assert.deepEqual(Object.keys(toSerial.readValues).sort(), ['serials', 'tracking']);
+    const untouched = await planProduct(planDeps(), { principal: sa, access: tracked, id, stored: fromLot, body: { name: { it: 'x' } }, creating: false });
+    assert.equal('serials' in untouched.readValues || 'quantity' in untouched.readValues, false);
+  });
+
   it('writes the supplier price lists, the empty supplier list of a document that has none, and the empty values of a menu', async () => {
     const supplier = hex(new ObjectId());
     const empty = await planProduct(planDeps(), { principal: sa, access, id, stored: legacyFullProduct({ _id: id, suppliers: undefined }), body: { suppliers: [] }, creating: false });

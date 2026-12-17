@@ -3,7 +3,7 @@ import { TestBed } from '@angular/core/testing';
 import { form } from '@angular/forms/signals';
 import { I18nService } from '../../core/i18n/i18n.service';
 import { fakeApiError } from '../../../testing/warehouse';
-import { cancelFailure, conflictText, createFailure, issueText, problemText, rejection, writeFailureMessage } from './warehouse-errors';
+import { cancelFailure, conflictText, createFailure, isTrackedConflict, issueText, problemText, rejection, writeFailureMessage } from './warehouse-errors';
 
 const i18n = { t: (key: string, params?: object) => (params === undefined ? key : `${key}${JSON.stringify(params)}`) } as unknown as I18nService;
 const conflict = (field: string, issue: string) => fakeApiError(409, 'CONFLICT', [{ field, issue }]);
@@ -108,6 +108,52 @@ describe('rejection', () => {
     );
     expect(result.errors).toHaveLength(2);
     expect(result.errors[0].message).toBe('FORM.ISSUE.FORMAT');
+    expect(result.problems).toHaveLength(1);
+  });
+});
+
+describe('tracked refusals', () => {
+  it('explains a 409 of the lots or serial numbers with the line it names', () => {
+    const error = fakeApiError(409, 'CONFLICT', [{ field: 'lines.1.lots', issue: 'lotInsufficient' }]);
+    expect(conflictText(i18n, error)).toBe('WAREHOUSE.ERROR.PROBLEM_LINE{"position":2,"text":"WAREHOUSE.LOTS.ERROR.LOT_INSUFFICIENT"}');
+    expect(createFailure(i18n, error)).toContain('PROBLEM_LINE');
+  });
+
+  it('recognizes a 409 that is only about lots or serial numbers', () => {
+    expect(isTrackedConflict(fakeApiError(409, 'CONFLICT', [{ field: 'lines.0.serials', issue: 'serialInStock' }]))).toBe(true);
+    expect(isTrackedConflict(fakeApiError(409, 'CONFLICT', [{ field: 'lines.0.serials', issue: 'serialInStock' }, { field: 'x', issue: 'other' }]))).toBe(false);
+    expect(isTrackedConflict(fakeApiError(409, 'CONFLICT'))).toBe(false);
+    expect(isTrackedConflict(fakeApiError(422, 'VALIDATION_ERROR', [{ field: 'lines.0.lots', issue: 'lotRequired' }]))).toBe(false);
+  });
+
+  it('has a text of its own for each tracked reason', () => {
+    expect(issueText(i18n, 'serialNotInStock')).toBe('WAREHOUSE.LOTS.ERROR.SERIAL_NOT_IN_STOCK');
+    expect(issueText(i18n, 'countMismatch')).toBe('WAREHOUSE.LOTS.ERROR.COUNT_MISMATCH');
+  });
+
+  it.each([
+    ['lines.0.lots.1.quantity', 'lotInsufficient'],
+    ['lines.0.newLot', 'lotCodeTaken'],
+    ['lines.0.newLots.0.code', 'expiryRequired'],
+    ['lines.0.serials', 'serialInStock'],
+    ['lines.0.unassignedCounted', 'countMismatch'],
+  ])('puts %s under the lots or serial numbers of the line', (field, issue) => {
+    const tree = TestBed.runInInjectionContext(() => form(signal({ lines: [{ tracked: '' }] })));
+    const result = rejection(i18n, fakeApiError(409, 'CONFLICT', [{ field, issue }]), tree);
+    expect(result.errors).toHaveLength(1);
+    expect(result.problems).toEqual([]);
+  });
+
+  it.each(['lots', 'newLot.code', 'serials'])('puts %s of a production under the tracked field', (field) => {
+    const tree = TestBed.runInInjectionContext(() => form(signal({ tracked: '' })));
+    const result = rejection(i18n, fakeApiError(422, 'VALIDATION_ERROR', [{ field, issue: 'lotRequired' }]), tree);
+    expect(result.errors).toHaveLength(1);
+  });
+
+  it('puts a tracked reason about all the lines in the problems', () => {
+    const tree = TestBed.runInInjectionContext(() => form(signal({ lines: [{ tracked: '' }] })));
+    const result = rejection(i18n, fakeApiError(409, 'CONFLICT', [{ field: 'lines', issue: 'tooManyAllocations' }]), tree);
+    expect(result.errors).toEqual([]);
     expect(result.problems).toHaveLength(1);
   });
 });

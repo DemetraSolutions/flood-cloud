@@ -85,6 +85,8 @@ describe('media storage configuration', () => {
     assert.equal(defaults.rateLimitRoomsLogExportPerUser, 5);
     assert.equal(loadConfig(validEnv({ RATE_LIMIT_ROOMS_LOG_EXPORT_PER_USER: '100000' })).rateLimitRoomsLogExportPerUser, 100000);
     assert.equal(defaults.rateLimitDocumentsExportPerUser, 5);
+    assert.equal(defaults.rateLimitLotReportsPerUser, 60);
+    assert.equal(loadConfig(validEnv({ RATE_LIMIT_LOT_REPORTS_PER_USER: '100000' })).rateLimitLotReportsPerUser, 100000);
     assert.equal(defaults.rateLimitDocumentsPreviewPerUser, 60);
     assert.equal(loadConfig(validEnv({ RATE_LIMIT_DOCUMENTS_PREVIEW_PER_USER: '100000' })).rateLimitDocumentsPreviewPerUser, 100000);
     assert.equal(loadConfig(validEnv({ RATE_LIMIT_DOCUMENTS_EXPORT_PER_USER: '100000' })).rateLimitDocumentsExportPerUser, 100000);

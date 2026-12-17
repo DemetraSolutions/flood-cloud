@@ -7,13 +7,13 @@ entries: [security]
 
 La pagina **Sicurezza** (menu **Impostazioni** › **Sicurezza**) decide che cosa fa la piattaforma quando un accesso sembra anomalo. Ogni modifica viene registrata tra le segnalazioni di sicurezza del registro attività.
 
-Le impostazioni sono divise in tre schede: **Chiamate non da browser**, **Limiti di utilizzo** e **Accesso MCP**.
+Le impostazioni sono divise in quattro schede: **Chiamate non da browser**, **Limiti di utilizzo**, **Accesso MCP** e **Integratori di piattaforma**.
 
 ## Come si salva
 
 Scegli le opzioni e premi **Salva** in alto. Il pulsante resta disattivato finché non cambi qualcosa e vengono salvati solo i valori cambiati. Sotto ogni scelta una riga indica da dove viene il valore attuale: *Valore predefinito del server*, *Valore impostato da un amministratore* o *Forzato dal server*.
 
-- Passare a **Blocca** apre una conferma (*Attivare il blocco?*) che spiega l'effetto: leggi il messaggio e premi **Attiva il blocco** solo se vuoi davvero rifiutare quelle richieste.
+- Passare a **Blocca**, o spegnere l'API degli integratori, apre una conferma (*Confermi la modifica?*) che spiega l'effetto: leggi il messaggio e premi **Conferma** solo se vuoi davvero rifiutare quelle richieste.
 - Tornare a **Solo segnalazione** non chiede conferma.
 - Se vedi *Le impostazioni sono state modificate nel frattempo: ricaricale prima di salvare*, un altro amministratore ha cambiato qualcosa: premi **Ricarica** e rifai la modifica.
 - Se il server forza la sola segnalazione (*La sola segnalazione è forzata dalla configurazione del server*), le scelte salvate qui non hanno effetto finché la forzatura è attiva.
@@ -44,3 +44,14 @@ Permette agli amministratori di gruppo di collegare assistenti di intelligenza a
 
 > [!WARNING]
 > Prima di abilitare l'accesso valuta chi potrà usarlo: un assistente collegato legge le statistiche del gruppo con i diritti dell'utente che l'ha autorizzato.
+
+## Integratori di piattaforma
+
+È l'**interruttore generale** dell'API che i terzi autorizzati dai gruppi (come Flood Pay) usano per leggere i conti dei tavoli e registrare i pagamenti. Scegli **Accesa** o **Spenta**.
+
+- **Spenta**: l'intera API degli integratori si ferma subito, in tutti i gruppi: ogni chiamata riceve «servizio non disponibile» e non si emettono nuovi token. Prima di salvare compare una conferma.
+- I **pagamenti già confermati arrivano comunque ai negozi**.
+- Integratori, chiavi e consensi dei gruppi **non vengono toccati**: riaccendendo tornano come prima.
+- L'effetto sugli altri server della piattaforma può richiedere fino a 30 secondi.
+
+Gli integratori si registrano nella pagina [Integratori](manual:strumenti-integratori).

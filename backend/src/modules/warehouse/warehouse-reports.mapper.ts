@@ -1,6 +1,7 @@
 import { ObjectId } from 'mongodb';
 import type { Document } from 'mongodb';
 import { isRecord } from '../groups/catalogs/kit.ts';
+import { plainBarcodeRows } from '../products/products.barcodes.ts';
 import { roundStock } from '../stock/stock.resolve.ts';
 import type { MovedProduct } from './warehouse-reports.repository.ts';
 import { VALUATION_FIELDS } from './warehouse-reports.expressions.ts';
@@ -67,8 +68,8 @@ const money = (value: number): number => Math.round(value * 100) / 100 + 0;
 
 /** The identity of a product read with {@link stockProjection}. */
 function identityOf(product: Document): ProductIdentity {
-  const barcodes = Array.isArray(product['barcode']) ? (product['barcode'] as unknown[]) : [];
-  const first = barcodes[0];
+  // The first barcode of the product itself: the barcode of a lot (D-42) is not it.
+  const first = plainBarcodeRows(product['barcode'])[0];
   const stored = numberOf(product['measureConversionRatio']);
   return {
     id: (product['_id'] as ObjectId).toHexString(),

@@ -15,10 +15,10 @@ describe('effectivePermissions (D-06)', () => {
     assert.deepEqual(
       sorted(result.permissions),
       [
-        'groups:read', 'groups:update',
+        'groups:read', 'groups:update', 'integratorGrants:read', 'integratorGrants:manage',
         'users:read',
         'companies:create', 'companies:update', 'companies:trash', 'companies:delete', 'media:delete',
-        'places:read', 'tableStates:read', 'integrationOrders:read', 'tableReservations:read',
+        'places:read', 'tableStates:read', 'integrationOrders:read', 'tableReservations:read', 'tableCodes:read',
         'activityLog:read', 'roomsLog:read',
         ...SESSIONS,
       ].sort(),
@@ -107,7 +107,7 @@ describe('effectivePermissions (D-06)', () => {
         assert.ok(ROLE_CEILING[role].has(permission), `${role} got ${permission}`);
       }
     }
-    assert.deepEqual(sorted(effectivePermissions('PA', everything).permissions), ['activityLog:read', 'integrationOrders:read', 'places:read', 'places:update', 'roomsLog:read', 'tableReservations:read', 'tableStates:clear', 'tableStates:read', 'users:create', 'users:read', 'users:trash', 'users:update', ...SESSIONS].sort());
+    assert.deepEqual(sorted(effectivePermissions('PA', everything).permissions), ['activityLog:read', 'integrationOrders:read', 'places:read', 'places:update', 'roomsLog:read', 'tableCodes:read', 'tableReservations:read', 'tableStates:clear', 'tableStates:read', 'users:create', 'users:read', 'users:trash', 'users:update', ...SESSIONS].sort());
     assert.equal(effectivePermissions('SA', everything).permissions.has('groups:trash'), false);
     assert.equal(effectivePermissions('CA', everything).permissions.has('companies:create'), false);
   });

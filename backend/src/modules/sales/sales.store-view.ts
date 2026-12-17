@@ -19,6 +19,10 @@ export interface StoreSaleLine {
   readonly barcode: string | null;
   /** How much of the line was returned (by the refunds of this backend). */
   readonly returned: number;
+  /** The lot the line sold (step LT3): `id` and `expiry` (`YYYY-MM-DD`) are `null` when the line did not say them; `null` for a line with no lot. */
+  readonly lot: { readonly id: string | null; readonly code: string | null; readonly expiry: string | null } | null;
+  /** The serial numbers the line sold (step LT3); empty for a line with none. */
+  readonly serials: readonly string[];
 }
 
 /** A refund (or a cancellation) of a sale. */
@@ -26,7 +30,7 @@ export interface StoreSaleRefund {
   readonly timestampId: string | null;
   readonly canceled: boolean;
   readonly date: string | null;
-  readonly products: readonly { readonly index: number | null; readonly productId: string | null; readonly quantity: number }[];
+  readonly products: readonly { readonly index: number | null; readonly productId: string | null; readonly quantity: number; readonly serials: readonly string[] }[];
   readonly value: { readonly taxable: number; readonly tax: number; readonly total: number };
   readonly fiscalReceiptInfo: StoreFiscalInfo | null;
 }
@@ -78,6 +82,16 @@ function nameOf(raw: unknown): Readonly<Record<string, string>> | null {
   return entries.length === 0 ? null : Object.fromEntries(entries);
 }
 
+/** The lot of a stored line as the store sees it; `null` for none. */
+function lotViewOf(raw: unknown): StoreSaleLine['lot'] {
+  const lot = recordOf(raw);
+  const view = { id: idText(lot['id']), code: text(lot['code']), expiry: dateOf(lot['expiry'])?.slice(0, 10) ?? null };
+  return Object.values(view).every((value) => value === null) ? null : view;
+}
+
+/** The serial numbers of a stored line (the texts of the list). */
+const serialsViewOf = (raw: unknown): string[] => (Array.isArray(raw) ? (raw as unknown[]).filter((serial): serial is string => typeof serial === 'string') : []);
+
 /**
  * The view of a sale for the point of sale that made it, from the stored document (the legacy shape, read tolerantly: a field that is missing or of the wrong type is `null` or `0`).
  *
@@ -128,6 +142,8 @@ export function storeSaleView(sale: Document, invoice: SaleInvoiceView | null): 
         taxId: text(recordOf(price['taxData'])['id']),
         barcode: text(line['barcodeRead']),
         returned: returned[index]!,
+        lot: lotViewOf(line['lot']),
+        serials: serialsViewOf(line['serials']),
       };
     }),
     totals: {
@@ -144,7 +160,7 @@ export function storeSaleView(sale: Document, invoice: SaleInvoiceView | null): 
         timestampId: text(refund['timestampId']),
         canceled: refund['canceled'] === true,
         date: dateOf(refund['date']),
-        products: listOf(refund['returnedGoods']).map((good) => ({ index: numberOrNull(good['index']), productId: idText(good['_id']), quantity: amountOf(good['returnedQt']) })),
+        products: listOf(refund['returnedGoods']).map((good) => ({ index: numberOrNull(good['index']), productId: idText(good['_id']), quantity: amountOf(good['returnedQt']), serials: serialsViewOf(good['serials']) })),
         value: { taxable: amountOf(value['totalNoTax']), tax: amountOf(value['taxValue']), total: amountOf(value['priceTaxed']) },
         fiscalReceiptInfo: fiscalOf(refund['fiscalReceiptInfo']),
       };

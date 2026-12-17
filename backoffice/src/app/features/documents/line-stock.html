@@ -1,0 +1,54 @@
+<ul class="lines" [attr.aria-label]="'DOCUMENTS.LOTS.TITLE' | t">
+  @for (row of rows(); track row.line.index) {
+    @let entry = entryOf(row.line);
+    <li class="line">
+      <strong>{{ title(row.line) }}</strong>
+      @if (row.lot) {
+        <fc-select
+          [label]="'DOCUMENTS.LOTS.LOT' | t"
+          [placeholder]="(row.automatic ? 'DOCUMENTS.LOTS.LOT_AUTOMATIC' : 'DOCUMENTS.LOTS.CHOOSE') | t"
+          [options]="row.options"
+          [error]="errorOf(row.line, 'choice')"
+          [value]="entry.choice"
+          (valueChange)="patch(row.line, { choice: $event })"
+        />
+        @if (entry.choice === '') {
+          <!-- nothing to fill in until a lot is chosen -->
+        } @else if (entry.choice === newLot) {
+          <div class="grid">
+            <fc-text-field
+              [label]="'DOCUMENTS.LOTS.NEW_CODE' | t"
+              autocomplete="off"
+              [error]="errorOf(row.line, 'code')"
+              [value]="entry.code"
+              (valueChange)="patch(row.line, { code: $event })"
+            />
+            <fc-text-field
+              type="date"
+              [label]="(row.expiryRequired ? 'DOCUMENTS.LOTS.NEW_EXPIRY_REQUIRED' : 'DOCUMENTS.LOTS.NEW_EXPIRY') | t"
+              [error]="errorOf(row.line, 'expiry')"
+              [value]="entry.expiry"
+              (valueChange)="patch(row.line, { expiry: $event })"
+            />
+          </div>
+        } @else {
+          <fc-text-field
+            [label]="'DOCUMENTS.LOTS.LOT_QUANTITY' | t"
+            inputmode="decimal"
+            autocomplete="off"
+            [error]="errorOf(row.line, 'quantity')"
+            [value]="entry.quantity"
+            (valueChange)="patch(row.line, { quantity: $event })"
+          />
+        }
+      } @else {
+        <fc-serial-list
+          [label]="'DOCUMENTS.LOTS.SERIALS' | t"
+          [error]="errorOf(row.line, 'serials')"
+          [serials]="entry.serials"
+          (serialsChange)="patch(row.line, { serials: $event })"
+        />
+      }
+    </li>
+  }
+</ul>
