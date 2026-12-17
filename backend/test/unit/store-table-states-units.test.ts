@@ -291,9 +291,15 @@ describe('the repository of the state of the tables', () => {
   it('refuses to write a field this backend does not own', async () => {
     const principal = principalOf('SA', {});
     const access = (await accessFor(principal, principal.groupId!))!;
-    const repository = createStoreTableStatesRepository({ group: () => ({ collection: () => ({ replaceOne: async () => ({}) }) }) } as never);
+    const updates: unknown[][] = [];
+    const repository = createStoreTableStatesRepository({ group: () => ({ collection: () => ({ updateOne: async (...args: unknown[]) => (updates.push(args), {}) }) }) } as never);
     await assert.rejects(repository.replace(principal, access, new ObjectId(), 'k', { device: {}, floodCloud: {} }), /does not own the field device/);
     await repository.replace(principal, access, new ObjectId(), 'k', { floodCloud: {}, placeId: new ObjectId() });
+    // A value that is `undefined` is left out of the replacement, never written as `null`.
+    await repository.replace(principal, access, new ObjectId(), 'k', { refund: undefined, userId: null, floodCloud: { billId: undefined, key: 'k' } });
+    const stage = (updates[1]![1] as { $replaceWith: Record<string, Record<string, unknown>> }[])[0]!.$replaceWith;
+    assert.deepEqual(Object.keys(stage).sort(), ['_id', 'floodCloud', 'userId']);
+    assert.deepEqual(Object.keys(stage['floodCloud']!).sort(), ['key', 'rev']);
   });
 });
 

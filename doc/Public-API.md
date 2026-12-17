@@ -1383,7 +1383,7 @@ Oltre ai limiti della chiave: 60 scritture al minuto per chiave (creazioni, modi
 
 Questo capitolo è per i **fornitori di servizi** (per esempio un'app di pagamento al tavolo) che si collegano a **più attività** di Flood Cloud con un'unica integrazione. È diverso dalle API descritte sopra: si usa un'altra famiglia di indirizzi, `https://<host>/partner/v1` *(host da definire)*, e un'autenticazione senza chiavi segrete condivise. Le API pubbliche con `X-Api-Key` non danno accesso a questa famiglia, e viceversa.
 
-> **Stato.** In questa versione sono disponibili l'**ottenimento del token** (`POST /partner/v1/oauth/token`), **`GET /partner/v1/me`**, con cui scopri a quali attività e a quali punti vendita sei stato autorizzato, e **`POST /partner/v1/table-codes/resolution`**, che riconosce il tavolo di un QR. Gli endpoint per leggere i conti dei tavoli e inviare pagamenti arrivano in una versione successiva di questo documento: i permessi che li governano (`tableBills:read`, `tablePayments:read`, `tablePayments:write`) compaiono già in `GET /me`.
+> **Stato.** In questa versione sono disponibili l'**ottenimento del token** (`POST /partner/v1/oauth/token`), **`GET /partner/v1/me`**, con cui scopri a quali attività e a quali punti vendita sei stato autorizzato, **`POST /partner/v1/table-codes/resolution`**, che riconosce il tavolo di un QR, e **`POST /partner/v1/table-codes/bill`**, che legge il conto aperto di quel tavolo. Gli endpoint per inviare i pagamenti arrivano in una versione successiva di questo documento: i permessi che li governano (`tablePayments:read`, `tablePayments:write`) compaiono già in `GET /me`. Finché non sono disponibili, ogni conto risponde `acceptingPayments: false` con `reason: "notAccepting"` (vedi «Lettura del conto»).
 
 ### Come si ottiene l'accesso
 1. **Contatta Flood Cloud** e accetta i termini per gli integratori. Flood registra la tua azienda (nome, ragione sociale, **contatto per la sicurezza**, versione dei termini accettata), i **permessi massimi** che le attività potranno concederti e, se concordato, i limiti e l'**elenco degli indirizzi IP** dai quali chiamerai.
@@ -1593,12 +1593,212 @@ Il QR di un tavolo contiene un indirizzo del tipo `https://<indirizzo di pagamen
     "mode": "static"
   } }
   ```
-  `place.id` è lo stesso identificativo che leggi in `GET /me`. La risposta non è memorizzabile in cache (`Cache-Control: no-store`) ed è valida **adesso**: non conservarla, risolvi di nuovo quando serve.
+  `place.id` è lo stesso identificativo che leggi in `GET /me`. I nomi sono testi semplici di al più 120 caratteri, senza caratteri di controllo né invisibili. La risposta non è memorizzabile in cache (`Cache-Control: no-store`) ed è valida **adesso**: non conservarla, risolvi di nuovo quando serve.
 - **Il codice non è un segreto.** Identifica un tavolo ma non autorizza nulla da solo: puoi leggere i conti e fare pagamenti solo con il consenso dell'attività e nei limiti dei tuoi permessi. Chi fotografa un QR non ottiene più di quello che hai già tu. Evita comunque di scriverli nei log.
 - **`404 NOT_FOUND` uniforme.** Per qualunque motivo il codice non risolve (non valido, sconosciuto, non più valido, tavolo o conto non più esistente, QR di un conto ormai chiuso, servizio di pagamento non attivo nel locale, attività o punto vendita per cui non sei autorizzato) la risposta è **sempre la stessa**: non distingue le cause e non rivela se un'attività esiste. Un codice con una forma sbagliata è anch'esso un `404`, non un `422`.
   - Subito dopo l'apertura di un conto il suo QR può dare `404` per qualche secondo, perché il locale deve ancora comunicarlo: mostra «riprova tra qualche secondo» e ripeti, senza insistere in ciclo.
 - **`429` sui fallimenti.** Oltre ai limiti generali, le risoluzioni **fallite** sono contate: per integratore (**600 al minuto** salvo accordi diversi) e per punto vendita (**120 al minuto**, da chiunque arrivino). Il fallimento che supera il limite riceve `429 RATE_LIMITED` con `Retry-After`: attendi quei secondi. Un codice che risolve **non** viene mai contato né rifiutato, quindi un tuo cliente onesto non viene bloccato da chi indovina codici; non ripetere in ciclo i codici che danno `404`.
 - **Altri errori:** `401 UNAUTHENTICATED` o `INVALID_DPOP_PROOF`, `403 FORBIDDEN` (non hai `tableBills:read`), `422 VALIDATION_ERROR` (corpo non JSON valido, `code` mancante o più lungo di 256 caratteri, proprietà non previste), `429`, `503 SERVICE_UNAVAILABLE` (servizio sospeso temporaneamente, riprova dopo `Retry-After`).
+
+### POST /partner/v1/table-codes/bill
+Legge il **conto aperto** del tavolo a cui porta un codice. Serve il permesso `tableBills:read`. Il codice è lo stesso della risoluzione e si riconosce con le **stesse regole**: stesso `404` uniforme e stessi limiti sui fallimenti (vedi sopra), perché la lettura del conto non è più permissiva della risoluzione. Non c'è bisogno di chiamare prima `resolution`: questa risposta contiene già punto vendita, tavolo e modalità.
+
+È un `POST` solo per tenere il codice fuori dall'indirizzo: **non modifica nulla** e puoi ripeterlo quando vuoi (rispettando i limiti).
+
+- **Richiesta:** come la risoluzione (`htm` = `POST`, `htu` = `https://<host>/partner/v1/table-codes/bill`), corpo `{ "code": "<codice>" }`, al più 1 KB.
+  ```http
+  POST /partner/v1/table-codes/bill HTTP/1.1
+  Host: <host>
+  Authorization: DPoP fc_iat_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+  DPoP: eyJ0eXAiOiJkcG9wK2p3dCIsImFsZyI6IkVTMjU2Iiwi...
+  Content-Type: application/json
+
+  { "code": "AaChoqOkpaan2Alx5vHdjBP4sY8yJ4LeEA" }
+  ```
+- **Intestazioni della risposta:** `Cache-Control: no-store` (non memorizzare nulla in cache) ed `ETag` (vedi «`ETag` e righe»), presente solo quando c'è un conto leggibile.
+
+#### Esempio: conto aperto, QR fisso del tavolo
+```json
+{ "data": {
+    "place": { "id": "665f1c2e9b1d4a0012ab34c3", "name": "Bar Centrale" },
+    "table": { "name": "Tavolo 1", "roomName": "Sala" },
+    "mode": "static",
+    "open": true,
+    "bill": {
+      "ref": "Q3m0n2gqkq9bYb3m1l0Z8A",
+      "currency": "EUR",
+      "lines": [
+        { "lineId": "Xk2nV0c8mQe4tL9aR7uYhA", "kind": "product", "name": "Hamburger", "quantity": 2, "unitPriceCents": 800, "discountPercent": 0, "totalCents": 1800, "selectable": true,
+          "children": [
+            { "lineId": "b7PqHn3sT1wZk6Dy0JfXcg", "kind": "product", "name": "Formaggio", "quantity": 2, "unitPriceCents": 100, "discountPercent": 0, "totalCents": 200, "selectable": false, "children": [] }
+          ] },
+        { "lineId": "d9LsU2oE5rNb8GmV4iWqKw", "kind": "seats", "name": "Coperto", "quantity": 2, "unitPriceCents": 200, "discountPercent": 0, "totalCents": 400, "selectable": true, "children": [] }
+      ],
+      "totalCents": 2200,
+      "linesTotalCents": 2200,
+      "adjustmentCents": 0,
+      "paidCents": 0,
+      "heldCents": 0,
+      "remainingCents": 2200,
+      "linesAvailable": true,
+      "acceptingPayments": false,
+      "reason": "notAccepting",
+      "savedAt": "2026-12-17T10:15:30.000Z"
+    } } }
+```
+con l'intestazione `ETag: "Q3m0n2gqkq9bYb3m1l0Z8A.7"`.
+
+#### Esempio: QR del conto (modalità `dynamic`)
+Stessa risposta, con `"mode": "dynamic"`. Il codice vale solo per **quel** conto: se nel frattempo il tavolo è stato chiuso e riaperto con un altro conto, la risposta è quella del tavolo senza conto (sotto) oppure, se il codice non vale più, `404`.
+
+#### Esempio: tavolo senza conto (`open: false`)
+```json
+{ "data": {
+    "place": { "id": "665f1c2e9b1d4a0012ab34c3", "name": "Bar Centrale" },
+    "table": { "name": "Tavolo 1", "roomName": "Sala" },
+    "mode": "static",
+    "open": false,
+    "bill": null
+} }
+```
+Senza `ETag`. Nessun conto da pagare: non è un errore.
+
+#### Esempio: conto non sincronizzato (`notSynced`)
+Il tavolo ha un conto aperto, ma il locale non lo ha ancora comunicato in una forma che si può leggere (per esempio subito dopo l'apertura, o un conto che il locale non ha ancora riallineato):
+```json
+{ "data": {
+    "place": { "id": "665f1c2e9b1d4a0012ab34c3", "name": "Bar Centrale" },
+    "table": { "name": "Tavolo 1", "roomName": "Sala" },
+    "mode": "static",
+    "open": true,
+    "bill": {
+      "ref": null, "currency": "EUR", "lines": [],
+      "totalCents": 0, "linesTotalCents": 0, "adjustmentCents": 0,
+      "paidCents": 0, "heldCents": 0, "remainingCents": 0,
+      "linesAvailable": false, "acceptingPayments": false, "reason": "notSynced", "savedAt": null
+    } } }
+```
+Senza `ETag`. Gli importi sono `0` perché **non sono noti**, non perché il conto sia vuoto: non mostrare un totale e non permettere un pagamento. Riprova dopo qualche secondo, senza insistere in ciclo.
+
+#### Esempio: conto diviso (`billSplit`)
+Il locale ha diviso il conto (sottotavoli, divisione per persona o per parti). Il totale e le righe sono leggibili, ma il conto **non si paga da qui**:
+```json
+{ "data": {
+    "place": { "id": "665f1c2e9b1d4a0012ab34c3", "name": "Bar Centrale" },
+    "table": { "name": "Tavolo 1", "roomName": "Sala" },
+    "mode": "static",
+    "open": true,
+    "bill": {
+      "ref": "Q3m0n2gqkq9bYb3m1l0Z8A", "currency": "EUR",
+      "lines": [ { "lineId": "d9LsU2oE5rNb8GmV4iWqKw", "kind": "product", "name": "Pizza", "quantity": 4, "unitPriceCents": 900, "discountPercent": 0, "totalCents": 3600, "selectable": false, "children": [] } ],
+      "totalCents": 3600, "linesTotalCents": 3600, "adjustmentCents": 0,
+      "paidCents": 0, "heldCents": 0, "remainingCents": 3600,
+      "linesAvailable": false, "acceptingPayments": false, "reason": "billSplit",
+      "savedAt": "2026-12-17T10:15:30.000Z"
+    } } }
+```
+
+#### Esempio: conto già pagato in cassa (`paid`)
+Quando il locale ha incassato tutto, `remainingCents` è `0`. Le righe restano elencate ma nessuna è selezionabile:
+```json
+{ "data": {
+    "place": { "id": "665f1c2e9b1d4a0012ab34c3", "name": "Bar Centrale" },
+    "table": { "name": "Tavolo 1", "roomName": "Sala" },
+    "mode": "static",
+    "open": true,
+    "bill": {
+      "ref": "Q3m0n2gqkq9bYb3m1l0Z8A", "currency": "EUR",
+      "lines": [ { "lineId": "Xk2nV0c8mQe4tL9aR7uYhA", "kind": "product", "name": "Hamburger", "quantity": 2, "unitPriceCents": 1100, "discountPercent": 0, "totalCents": 2200, "selectable": false, "children": [] } ],
+      "totalCents": 2200, "linesTotalCents": 2200, "adjustmentCents": 0,
+      "paidCents": 2200, "heldCents": 0, "remainingCents": 0,
+      "linesAvailable": false, "acceptingPayments": false, "reason": "paid",
+      "savedAt": "2026-12-17T10:20:02.000Z"
+    } } }
+```
+
+#### Esempio: conto con sconto, pagamento parziale in cassa e righe non disponibili
+```json
+{ "data": {
+    "place": { "id": "665f1c2e9b1d4a0012ab34c3", "name": "Bar Centrale" },
+    "table": { "name": "Tavolo 1", "roomName": "Sala" },
+    "mode": "static",
+    "open": true,
+    "bill": {
+      "ref": "Q3m0n2gqkq9bYb3m1l0Z8A", "currency": "EUR",
+      "lines": [ { "lineId": "Xk2nV0c8mQe4tL9aR7uYhA", "kind": "product", "name": "Menu del giorno", "quantity": 1, "unitPriceCents": 1500, "discountPercent": 0, "totalCents": 1500, "selectable": false, "children": [] } ],
+      "totalCents": 1350, "linesTotalCents": 1500, "adjustmentCents": -150,
+      "paidCents": 500, "heldCents": 0, "remainingCents": 850,
+      "linesAvailable": false, "acceptingPayments": false, "reason": "notAccepting",
+      "savedAt": "2026-12-17T10:22:41.000Z"
+    } } }
+```
+Qui il locale ha applicato uno sconto di 1,50 € al conto (`adjustmentCents` negativo) e ha già incassato 5,00 €: si potrà pagare **solo per importo** (fino a `remainingCents`), non per righe.
+
+#### Campi della risposta
+| Campo | Significato |
+|---|---|
+| `place`, `table`, `mode` | come nella risoluzione |
+| `open` | `true` se il tavolo ha un conto aperto; `false` (con `bill: null`) se non ne ha |
+| `bill.ref` | identificativo **opaco** di questo conto (22 caratteri), stabile finché il conto resta aperto; cambia se il tavolo viene chiuso e riaperto. `null` quando il conto è `notSynced` e non è leggibile. Non interpretarlo |
+| `bill.currency` | valuta, codice di tre lettere maiuscole (per esempio `EUR`) |
+| `bill.lines` | le righe del conto (sotto); vuota se il conto non ha righe o non sono leggibili |
+| `bill.totalCents` | **totale del conto in centesimi, come calcolato dalla cassa del locale**. È l'importo che fa fede |
+| `bill.linesTotalCents` | somma dei totali delle righe in `lines` |
+| `bill.adjustmentCents` | `totalCents − linesTotalCents`: sconti o maggiorazioni applicati all'intero conto, resi. Positivo = il conto vale più delle righe, negativo = meno |
+| `bill.paidCents` | quanto è già stato pagato (incassato dal locale) |
+| `bill.heldCents` | importo in corso di pagamento. **Oggi sempre `0`**: sarà usato con i pagamenti |
+| `bill.remainingCents` | `max(0, totalCents − paidCents − heldCents)`: quanto resta da pagare |
+| `bill.linesAvailable` | `true` se si potrà pagare **per righe**; altrimenti si potrà pagare solo per importo (vedi sotto) |
+| `bill.acceptingPayments` | `true` se il conto può ricevere un pagamento dalla tua integrazione adesso |
+| `bill.reason` | se `acceptingPayments` è `false`, il perché (tabella sotto); `null` se `acceptingPayments` è `true` |
+| `bill.savedAt` | quando il locale ha salvato il conto l'ultima volta (ISO 8601, UTC); `null` se non noto |
+
+Ogni riga di `lines`:
+| Campo | Significato |
+|---|---|
+| `lineId` | identificativo **opaco** della riga (vedi «`ETag` e righe») |
+| `kind` | `product` (un prodotto), `seats` (coperto), `service` (servizio), `tip` (mancia), `discountLine` (riga di sconto) |
+| `name` | nome da mostrare al cliente, testo semplice di al più 120 caratteri |
+| `quantity` | quantità (può essere decimale, per esempio un prodotto a peso) |
+| `unitPriceCents` | prezzo unitario **IVA inclusa**, prima dello sconto di riga, in centesimi |
+| `discountPercent` | sconto di riga in percentuale (`0`–`100`) |
+| `totalCents` | totale della riga in centesimi, sconto di riga applicato, **comprese le sue righe figlie** |
+| `selectable` | `true` se si potrà scegliere questa riga per pagarla; vedi sotto |
+| `children` | righe figlie con la stessa forma: le **varianti** di un prodotto (per esempio «Formaggio» aggiunto a un hamburger) e le **voci di un menu**. Il totale della riga padre già le comprende: non sommarle di nuovo |
+
+**Importi.** Tutti gli importi sono **interi in centesimi**, nella valuta `currency`: non servono né si usano decimali. Il **totale della cassa (`totalCents`) fa fede**: le righe sono un dettaglio per mostrare il conto e per scegliere cosa pagare, e il loro totale può differire per sconti o maggiorazioni applicati all'intero conto (`adjustmentCents`). Non ricalcolare mai il totale a partire dalle righe.
+
+**Righe selezionabili.** Una riga è `selectable` solo se: `linesAvailable` è `true`, è una riga di primo livello (mai una variante o una voce di menu da sola), è un prodotto o un coperto, e il suo totale è positivo. Servizio, mancia e righe di sconto non sono selezionabili: si pagano come parte dell'importo.
+
+**Quando le righe non sono disponibili (`linesAvailable: false`).** Succede se il conto ha uno sconto o una maggiorazione sull'intero conto (`adjustmentCents` diverso da `0`), se il locale ha già registrato **un qualunque pagamento** su quel conto, se il conto è diviso, se non resta nulla da pagare, o se le righe del conto non sono leggibili in modo affidabile (per esempio sono troppe: oltre 500). In questi casi nessuna riga è `selectable`: si potrà pagare solo l'importo. Le righe sono comunque elencate, tranne quando non sono leggibili in modo affidabile (allora `lines` è vuoto e `adjustmentCents` è tutto il totale). Il totale resta valido.
+
+#### Perché un conto non accetta pagamenti (`reason`)
+Le ragioni si valutano **in quest'ordine** e vale la prima:
+
+| `reason` | Significato | Che cosa fare |
+|---|---|---|
+| `notSynced` | il locale non ha ancora comunicato il conto in una forma leggibile (o il suo totale non è utilizzabile) | riprova dopo qualche secondo, senza insistere in ciclo; non mostrare importi |
+| `billSplit` | il conto è diviso (sottotavoli, per persona o per parti) | il conto non si paga da qui: mostralo, se vuoi, in sola lettura |
+| `paid` | non resta nulla da pagare | mostra «conto pagato» |
+| `placeOffline` | il server del locale non risponde da più di 2 minuti e mezzo | riprova più tardi: non c'è modo di sapere se il conto è cambiato |
+| `notAccepting` | il locale non ha ancora attivato il pagamento dei conti dal tavolo tramite la tua integrazione | **oggi è la risposta di ogni conto online non pagato**: i pagamenti non sono ancora disponibili in questa versione |
+
+Quindi **in questa versione `acceptingPayments` è sempre `false`**: la lettura serve a mostrare il conto al cliente. Quando i pagamenti saranno disponibili, il valore passerà a `true` per i locali che li hanno attivati; non dedurlo dal locale o dall'ora, **leggi sempre il campo**.
+
+#### `ETag` e righe
+- Ogni risposta con un conto leggibile ha un `ETag` che cambia a **ogni modifica del conto** da parte del locale (una riga aggiunta, un conto spostato su un altro tavolo o unito a un altro, il ricalcolo del servizio…). Uguale `ETag` = stesso conto, nessuna modifica.
+- Un `lineId` è un identificativo **opaco**: non interpretarlo né costruirlo. Resta uguale tra due letture dello stesso conto, ma **vale solo insieme all'`ETag` con cui lo hai letto**: se il conto cambia (anche per uno spostamento o un'unione di tavoli) gli identificativi delle righe possono cambiare.
+- **Prima di far pagare per righe, rileggi sempre il conto**, mostra al cliente le righe attuali e usa l'`ETag` e i `lineId` di quella lettura. Se l'`ETag` è cambiato rispetto a quello che il cliente ha visto, mostragli di nuovo il conto aggiornato.
+- Per pagare un importo non servono le righe: usa `remainingCents` della lettura più recente.
+- L'`ETag` è del conto, non una promessa di validità nel tempo: non memorizzare conti a lungo.
+- Il `ref` è lo stesso per tutta la vita del conto; un conto nuovo sullo stesso tavolo ha un `ref` diverso.
+
+#### Errori e limiti
+- **`404 NOT_FOUND` uniforme.** Per qualunque motivo il codice non risolve, come per `resolution`: la risposta è sempre la stessa e non rivela se un'attività esiste. Un tavolo senza conto **non** è un `404`: è `200` con `open: false`.
+- **`429`.** Valgono gli stessi limiti sui fallimenti della risoluzione (un `404` conta, una lettura riuscita no) e i limiti generali. Rispetta `Retry-After`.
+- **Altri errori:** `401`, `403` (non hai `tableBills:read`), `422` (corpo non valido), `503` (servizio sospeso temporaneamente o lettura troppo lenta: riprova dopo `Retry-After` o più tardi).
+- **Frequenza di lettura.** Non rileggere il conto in ciclo serrato: se vuoi tenere aggiornata la pagina del cliente, rileggilo a intervalli di qualche secondo e confronta l'`ETag`. Ogni lettura conta nei tuoi limiti al minuto.
+- **Dati.** Il conto mostra solo righe, importi e stato dei pagamenti: **nessun dato del cliente, dell'operatore o note del locale**.
 
 ### Limiti di utilizzo
 - **Richieste:** per integratore, **60 al minuto** e **10 000 al giorno** (giorno UTC), salvo valori diversi concordati. Ogni risposta riporta `RateLimit-Limit`, `RateLimit-Remaining` e `RateLimit-Reset` (secondi alla riapertura della finestra). Oltre il limite al minuto: `429` con codice `RATE_LIMITED` e `Retry-After`; oltre la quota giornaliera: `429` con codice `QUOTA_EXCEEDED` e `Retry-After` fino a mezzanotte UTC.

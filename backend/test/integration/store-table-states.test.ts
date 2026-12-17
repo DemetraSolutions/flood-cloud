@@ -130,7 +130,7 @@ describe('the write of a bill', () => {
     assert.equal(rest.length, 0);
     assert.ok(doc!['_id'] instanceof ObjectId && doc!['companyId'] instanceof ObjectId && doc!['placeId'] instanceof ObjectId);
     assert.deepEqual([doc!['companyId'], doc!['placeId']], [new ObjectId(store.companyId), own()], 'the company and the point of sale come from the key');
-    assert.deepEqual(doc!['floodCloud'], { v: 1, key: `${hex(own())}|${TABLE}`, savedAt: SAVED, storeKeyId: new ObjectId(store.keyId), billId: null });
+    assert.deepEqual(doc!['floodCloud'], { v: 1, key: `${hex(own())}|${TABLE}`, savedAt: SAVED, storeKeyId: new ObjectId(store.keyId), billId: null, rev: 1 });
     for (const dropped of ['device', 'tableFromParent', 'localSavedTimestamp', 'unknownKey']) {
       assert.equal(dropped in doc!, false, dropped);
     }

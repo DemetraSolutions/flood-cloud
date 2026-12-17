@@ -766,6 +766,17 @@ Nessuna delle tre usa `Idempotency-Key`, `If-Match` o `ETag`; il `PUT` non rispo
 
 Il `timestampId` del conto è anche l'**id del conto per il QR variabile** (§4.19): se è un testo `^[A-Za-z0-9_-]{1,64}$` il cloud lo salva come `billId` e il conto può avere un QR variabile; altrimenti il `PUT` **riesce lo stesso** (il tavolo si salva sempre) ma il conto non è riconoscibile da un codice e la cassa non deve mostrare alcun QR per quel conto. Non cambia nulla per i conti già salvati.
 
+#### Conto leggibile dagli integratori (passo PG3)
+
+Dal passo PG3 un integratore di piattaforma (per esempio il pagamento al tavolo con Flood Pay) **legge il conto aperto** che hai salvato con questo `PUT`. Non cambia nulla nelle chiamate e nelle risposte del negozio: la **revisione** del conto (`floodCloud.rev`, un contatore che il cloud aumenta di uno a ogni `PUT` che scrive, da 1 alla prima scrittura del tavolo) è **interna**, non compare in nessuna risposta né in `GET …/table-states`, e un `PUT` `stale` non la muove. Perché il conto sia leggibile dall'integratore, ricorda che il cloud ne espone solo una parte, calcolata dai dati che mandi:
+- **`timestampId` del conto** canonico (`^[A-Za-z0-9_-]{1,64}$`): senza, il conto risulta «non sincronizzato» e non si mostra né importo né righe.
+- **`timestampId` di ogni riga** canonico (stessa espressione) e **unico** nel conto; le righe di varianti e di menu devono avere `variantParentId` / `menuParentId` che nomina una riga del conto. Una riga senza id valido, un id ripetuto, un padre mancante, un giro di padri, `qt`, `price.taxed` e `price.discount` fuori dai limiti (quantità 0–1 000 000, sconto 0–100) rendono le righe non leggibili: l'integratore vede solo il totale.
+- **`finalTotalCheckout`**: il totale del conto, numero finito (euro). È **il totale che fa fede**: l'integratore lo legge in centesimi; se manca o non è un numero il conto non è leggibile.
+- **`payments[]`** con `amount` (euro) e, per i pagamenti che possono restare in sospeso, `metadata.status`: un pagamento conta come pagato se lo `status` manca o è `completed`. Qualunque pagamento presente toglie all'integratore la possibilità di pagare per righe.
+- **Conto diviso:** `table.subtables`, `separation`, `partition` (o `table.partition.quantity` oltre 1) e `groupsSeparation` dicono al cloud che il conto è diviso: l'integratore non lo paga.
+- **Presenza:** se il server del negozio non è visto da più di 150 secondi il conto non accetta pagamenti.
+Il resto del conto (cliente, operatori, note, metadati, dati dei pagamenti) non esce mai dal cloud verso l'integratore. Un conto salvato con questo `PUT` è l'unico che l'integratore può leggere; un conto rimasto dal sistema precedente risulta «non sincronizzato».
+
 #### Scrittura — `PUT …/table-states/{tableId}`
 
 Corpo `application/json` (`415` altrimenti), **al più 8 MB** (`413` oltre: è sopra il conto più grande visto in produzione, 5,1 MB con tutto il `device`). Un conto di un tavolo **sostituisce** quello salvato.
@@ -1747,3 +1758,4 @@ Queste operazioni **non** sono e non saranno aperte alla chiave di negozio: risp
 | 2026-12-14 | Ordini delle API pubbliche (§4.16), passo OP3: `PUT …/integration-orders/{orderId}/status`, filtri `origin=public` e `open=true`, campi `origin`, `type`, `status`, `version`, `seats`, `addressDetails`, `lines`, importi in centesimi, `priceMismatch` ed `eta`. Su questi ordini `PUT` e `receipt` rispondono `409`, `DELETE` li annulla. Eventi `order.created` e `order.canceled` attivi (§4.18). |
 | 2026-12-14 | Prenotazioni delle API pubbliche (§4.17), passo OP4: campi `cloudId` e `version` nel `PUT`, campi `origin`, `version` e `canceledBy` in lettura, `DELETE` che annulla senza eliminare. Eventi `tableReservation.created`, `.updated` e `.canceled` attivi (§4.18). |
 | 2026-12-16 | QR dei tavoli (§4.19), passo PG2: `GET /v1/store-context/table-qr` (modalità `off`, `static` con gli URL calcolati dal server, `dynamic` con `kid`, `secret` e `baseUrl`) e `POST …/table-qr/key`; regola di generazione del codice (HMAC-SHA256 a 16 byte, `base64url(0x01 ‖ kid ‖ tag)`), `billId` canonico del conto (§4.12), vettori di prova, obblighi di conservazione del segreto, eventi `tableQrKey.rotated` e `tableQr.tableRegenerated` (§4.18). |
+| 2026-12-17 | Stato dei tavoli (§4.12), passo PG3: il conto salvato con `PUT` è leggibile dagli integratori di piattaforma (totale, righe, pagamenti, conto diviso); nessuna modifica alle chiamate; `floodCloud.rev` è interna. Elenco di ciò che il negozio deve mandare perché il conto sia leggibile. |

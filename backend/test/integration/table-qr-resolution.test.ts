@@ -111,6 +111,12 @@ describe('the resolution of the fixed code of a table', () => {
     assert.equal((await resolve(await fixedCode('t1'))).body.data.table.name, '1');
   });
 
+  it('gives the names of the place, the room and the table without invisible or control characters', async () => {
+    await placesOf().updateOne({ _id: own() }, { $set: { name: 'Locale\u202E\u200B Uno', rooms: [{ id: 'r', name: 'Sala\u0007Grande\u3164', tables: [{ id: 't1', name: '\u115FTavolo\u20281\uE000' }] }] } });
+    const reply = await resolve(await fixedCode('t1'));
+    assert.deepEqual([reply.status, reply.body.data.place.name, reply.body.data.table], [200, 'Locale Uno', { name: 'Tavolo 1', roomName: 'Sala Grande' }]);
+  });
+
   it('stops working for one table when it is reprinted, and for all of them when the key is rotated', async () => {
     const [t1, t2] = [await fixedCode('t1'), await fixedCode('t2')];
     assert.equal((await call(g().sa, 'POST', `${base()}/tables/t1/regeneration`, {})).status, 200);

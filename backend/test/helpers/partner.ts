@@ -83,7 +83,11 @@ export interface PartnerWorld extends PlacesWorld {
 
 /** Starts the places world with the helpers of the partner API. */
 export async function startPartnerWorld(ctx: TestDatabases, options: BackofficeOptions = {}): Promise<PartnerWorld> {
-  const world = await startPlacesWorld(ctx, options);
+  return withPartnerHelpers(ctx, await startPlacesWorld(ctx, options));
+}
+
+/** Adds the helpers of the partner API to a world that is already running (the places world, or a richer one such as the store world). */
+export function withPartnerHelpers<W extends PlacesWorld>(ctx: TestDatabases, world: W): W & PartnerWorld {
   const psa = world.office.cluster.psa;
   return {
     ...world,

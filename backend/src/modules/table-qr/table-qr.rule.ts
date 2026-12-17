@@ -78,6 +78,32 @@ export function dynamicTag(key: Buffer, kid: Buffer, tableId: string, billId: st
 }
 
 /**
+ * The opaque reference of an open bill for the integrators: `base64url(HMAC-SHA256(K, enc("flood-table-bill", tableId, billId))[0..16))`, 22 characters. It is made with the key of the place, so nobody without it can link a reference to a bill, and the id of the bill (the `timestampId` of the till) never leaves the server. A different domain than the codes,
+ * so a reference can never be taken for a tag.
+ *
+ * @param key The secret `K` of the place (32 bytes).
+ * @param tableId The id of the table.
+ * @param billId The canonical id of the bill.
+ * @returns The reference.
+ */
+export function billRef(key: Buffer, tableId: string, billId: string): string {
+  return tagOf(key, enc('flood-table-bill', tableId, billId)).toString('base64url');
+}
+
+/**
+ * The opaque id of a line of an open bill: `base64url(HMAC-SHA256(K, enc("flood-table-bill-line", tableId, billId, timestampId))[0..16))`. The `timestampId` of a line never leaves the server; the id is stable while the bill and the line are, and different for another bill.
+ *
+ * @param key The secret `K` of the place (32 bytes).
+ * @param tableId The id of the table.
+ * @param billId The canonical id of the bill.
+ * @param timestampId The `timestampId` of the line.
+ * @returns The id, 22 characters.
+ */
+export function lineRef(key: Buffer, tableId: string, billId: string, timestampId: string): string {
+  return tagOf(key, enc('flood-table-bill-line', tableId, billId, timestampId)).toString('base64url');
+}
+
+/**
  * Writes a code: `base64url(0x01 || kid || tag)`, 34 characters.
  *
  * @param kid The public identifier of the key (8 bytes).

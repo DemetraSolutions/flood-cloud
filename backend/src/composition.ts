@@ -349,6 +349,12 @@ import { createPartnerMe } from './modules/partner/partner.me.ts';
 import { createPartnerGroups } from './modules/partner/partner.repository.ts';
 import type { PartnerModule } from './modules/partner/partner.router.ts';
 import { createPartnerRoutes } from './modules/partner/partner.routes.ts';
+import { createChannelReader } from './modules/public-orders/public-orders.channel.ts';
+import { createTableBillsController } from './modules/table-bills/table-bills.controller.ts';
+import { createTableBillReader } from './modules/table-bills/table-bills.repository.ts';
+import { createPartnerTableBillsRoutes } from './modules/table-bills/table-bills.routes.ts';
+import { createTableBillsService } from './modules/table-bills/table-bills.service.ts';
+import { readCompanyCurrency } from './shared/security/scope/group-mirror.ts';
 import { createTableQrController, createTableQrResolutionController } from './modules/table-qr/table-qr.controller.ts';
 import { createTableQrEvents } from './modules/table-qr/table-qr.events.ts';
 import { createTableQrKeysRepository } from './modules/table-qr/table-qr.keys.repository.ts';
@@ -1299,22 +1305,31 @@ export function createPartnerModule(deps: PartnerApiDeps): PartnerModule {
   const groups = createPartnerGroups(databases);
   const places = createGrantPlaces(databases);
   // The resolution of the codes of the tables (step PG2): the grant is read again on every request, the key and the place too.
-  const tableQrResolution = createTableQrResolutionController(
-    createTableQrResolver({
-      config: config.tableQr,
-      keys: createTableQrKeysRepository(databases),
-      places: createTableQrPlaceReader(databases),
-      grant: createGrantResolver({ integrators, grants, groups, places, rateLimiter, perGroupPerMinute: config.rateLimitPartnerGroupPerMinute }),
-      groups: createGroupsRepository(databases),
-      rateLimiter,
-      logger,
-      missesPerIntegrator: config.rateLimitPartnerCodeMissPerIntegrator,
-      missesPerKid: config.rateLimitPartnerCodeMissPerKid,
+  const tableQrResolver = createTableQrResolver({
+    config: config.tableQr,
+    keys: createTableQrKeysRepository(databases),
+    places: createTableQrPlaceReader(databases),
+    grant: createGrantResolver({ integrators, grants, groups, places, rateLimiter, perGroupPerMinute: config.rateLimitPartnerGroupPerMinute }),
+    groups: createGroupsRepository(databases),
+    rateLimiter,
+    logger,
+    missesPerIntegrator: config.rateLimitPartnerCodeMissPerIntegrator,
+    missesPerKid: config.rateLimitPartnerCodeMissPerKid,
+  });
+  const tableQrResolution = createTableQrResolutionController(tableQrResolver);
+  // The read of the bill of a table (step PG3): the very resolver above, the store presence the orders of the public API use, the currency of the company of the bill.
+  const channelFor = createChannelReader({ state: createStoreStateReader({ groups: createGroupsRepository(databases), databases }), keys: createStoreKeysRepository(databases), events: createStoreEventsRepository(databases), now });
+  const tableBills = createTableBillsController(
+    createTableBillsService({
+      resolver: tableQrResolver,
+      reader: createTableBillReader(databases),
+      currency: (holder, access, companyId) => readCompanyCurrency(holder, access, databases, companyId),
+      online: async (access, placeId) => (await channelFor(access, placeId)).channel.online,
     }),
   );
   return {
     token: createPartnerTokenEndpoint({ integrators, tokens, rateLimiter, perIntegrator: rules.partnerTokenPerIntegrator, tokenUrl: partnerTokenUrlOf(config.apiPublicBaseUrl), activityLog, apiPublicBaseUrl: config.apiPublicBaseUrl, now }),
-    routes: createPartnerRoutes(createPartnerMe({ integrators, grants, groups, places }), createPartnerTableQrRoutes(tableQrResolution)),
+    routes: createPartnerRoutes(createPartnerMe({ integrators, grants, groups, places }), [...createPartnerTableQrRoutes(tableQrResolution), ...createPartnerTableBillsRoutes(tableBills)]),
     authenticate: createAuthenticateIntegrator({ integrators, tokens, rateLimiter, activityLog, apiPublicBaseUrl: config.apiPublicBaseUrl, defaults: { perMinute: config.partnerApiDefaultRateLimitPerMinute, perDay: config.partnerApiDefaultDailyQuota }, now }),
   };
 }
